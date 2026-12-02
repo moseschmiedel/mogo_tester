@@ -3,11 +3,15 @@
 from std.pathlib import Path
 
 from ..process.result import ProcessResult
+from ..suite.expectations import Expectation
 
 
-@fieldwise_init
 struct FileResult(Copyable, Movable):
-    """Compile and run outcome for one test source file."""
+    """Compile and run outcome for one test source file.
+
+    A compile-only source is never run. It passes when `check_failure` is
+    empty, and a failing check counts as a compile failure.
+    """
 
     var path: Path
     var compile_cmd: List[String]
@@ -15,16 +19,45 @@ struct FileResult(Copyable, Movable):
     var run: ProcessResult
     var did_run: Bool
     var binary_path: Path
+    var expectation: Expectation
+    var check_failure: String
+    """Why a compile-only source failed its expectation; empty if it held."""
+
+    def __init__(
+        out self,
+        path: Path,
+        var compile_cmd: List[String],
+        var compile: ProcessResult,
+        var run: ProcessResult,
+        did_run: Bool,
+        binary_path: Path,
+        var expectation: Expectation = Expectation(),
+        var check_failure: String = "",
+    ):
+        self.path = path
+        self.compile_cmd = compile_cmd^
+        self.compile = compile^
+        self.run = run^
+        self.did_run = did_run
+        self.binary_path = binary_path
+        self.expectation = expectation^
+        self.check_failure = check_failure^
 
     def passed(self) -> Bool:
+        if self.expectation.compile_only():
+            return self.check_failure == ""
         return (
             self.compile.succeeded() and self.did_run and self.run.succeeded()
         )
 
     def compile_failed(self) -> Bool:
+        if self.expectation.compile_only():
+            return self.check_failure != ""
         return not self.compile.succeeded()
 
     def run_failed(self) -> Bool:
+        if self.expectation.compile_only():
+            return False
         return self.compile.succeeded() and (
             not self.did_run or not self.run.succeeded()
         )

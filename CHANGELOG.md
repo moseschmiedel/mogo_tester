@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `# COMPILE-PASS` and `# COMPILE-FAIL: TEXT` comment-header markers declare
+  compile-only tests in ordinary `.mojo` files. They are built with
+  `--emit object` and not run; a compile-fail test passes only when the
+  compiler rejects the file without crashing and an error or note diagnostic
+  contains the text.
+
 ## [3.1.1] - 2026-11-23
 
 ### Fixed

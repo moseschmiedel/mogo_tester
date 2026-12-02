@@ -19,7 +19,7 @@ packages listed above it:
 | `process` | Running child processes: `result` (`ProcessResult`, `CommandOptions`), `child` (`Child`), `run` (`poll_children`, `run_command`) |
 | `fs` | `paths` (`clean`, temp dirs, `remove_all`) and `sha256` |
 | `toolchain` | `platform` (`Platform`), `asan` (runtime lookup), `commands` (`mojo build` argv) |
-| `suite` | `discovery`, `exclude` (`--exclude` glob matching), `doctest` (Modo doctest extraction), `markers`, `artifacts` (binary and `.mojoc` names) |
+| `suite` | `discovery`, `exclude` (`--exclude` glob matching), `doctest` (Modo doctest extraction), `markers`, `expectations` (compile-only verdicts), `artifacts` (binary and `.mojoc` names) |
 | `cli` | `args` (`Config`, `parse_args`, `usage`) |
 | `report` | `output`, `format`, `results`, `progress`, `blocks` |
 | `runner` | `precompile` and the compile/run `scheduler` |
@@ -125,4 +125,9 @@ gh release view TAG --repo moseschmiedel/mogo_tester
 - `# SKIP_ASAN`, `# SKIP_DEBUG`, and `# MOJO_BUILD_ARGS:` are read from the
   comment header only (`suite.markers.read_markers`), so marker lookup does not
   read whole files.
+- `# COMPILE-PASS` and `# COMPILE-FAIL: TEXT` make a test compile-only
+  (`suite.expectations`): it is built with `--emit object`, never run, and
+  never uses ASAN. `COMPILE-FAIL` text matches unindented `error:` and
+  `note:` diagnostic lines, not warnings or echoed source. A compiler exit
+  other than status 1, or a crash report in its output, counts as a crash.
 - Diagnostics go through `std.logger` on stderr (`app.logger()`).

@@ -30,8 +30,15 @@ def compile_command(
     use_asan: Bool,
     out argv: List[String],
 ):
-    """Builds the `mojo build` argv for one test file."""
+    """Builds the `mojo build` argv for one test file.
+
+    Compile-only sources are built with `--emit object`, so they are not
+    linked.
+    """
     argv = ["mojo", "build"]
+    if markers.expectation.compile_only():
+        argv.append("--emit")
+        argv.append("object")
     argv.extend(mojo_build_args_for_file(cfg.mojo_build_args, markers))
     if cfg.precompile_import_dir:
         argv.append("-I")

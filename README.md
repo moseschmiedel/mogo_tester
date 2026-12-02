@@ -192,6 +192,8 @@ Each file gets a result block containing:
 - The full `mojo build` command.
 - Compile status, exit code, duration, stdout, and stderr.
 - Run status, exit code, duration, and output when compilation succeeded.
+- For compile-only tests, the expectation and a `check:` line with the
+  reason a check failed.
 - A final per-file `PASS` or `FAIL`.
 
 The final line is a machine-readable summary:
@@ -204,8 +206,9 @@ Summary: total=3 passed=2 failed_compile=1 failed_run=0 elapsed=1.23s skipped=0
 `total`.
 
 The process exits with status `0` only when all discovered files compile and
-run successfully. Compile failures and run failures both produce a non-zero
-exit status.
+run successfully and all compile-only tests meet their expectation. Compile
+failures, run failures, and failed compile-only checks produce a non-zero exit
+status; a failed compile-only check counts toward `failed_compile`.
 
 Pressing Ctrl-C kills the running compile and test processes, including any
 processes they started, prints the summary for the files that finished,
@@ -215,6 +218,52 @@ presses are ignored during this shutdown.
 A test that starts background processes finishes when the test binary itself
 exits. Output that those background processes write afterwards is not
 captured.
+
+## Compile-Only Tests
+
+A test file can check what the compiler does with it instead of running it.
+Declare the expectation in the file's comment header. The file keeps the
+`.mojo` extension, so language servers, syntax highlighters, and `mojo format`
+treat it like any other Mojo source.
+
+A compile-pass test passes when the file compiles:
+
+```mojo
+# COMPILE-PASS
+def add(a: Int, b: Int) -> Int:
+    return a + b
+```
+
+A compile-fail test passes when the compiler rejects the file with an error
+diagnostic that contains the given text:
+
+```mojo
+# COMPILE-FAIL: cannot implicitly convert 'StringLiteral["one"]' value to 'Int'
+def main():
+    var x: Int = "one"
+```
+
+The text is matched literally against the message of each error and note
+diagnostic in the compiler output, such as `FILE:LINE:COL: error: MESSAGE`
+or `FILE:LINE:COL: note: MESSAGE`. Notes count because Mojo often reports the
+specific reason under a generic error:
+
+```text
+test.mojo:6:5: error: function instantiation failed
+...
+src/lib.mojo:264:13: note: constraint failed: Duplicate types are not allowed.
+```
+
+Warnings, echoed source lines, and other output are not matched. Repeat the
+marker to require several texts; each must appear in some error or note. A
+compile-fail test fails when compilation succeeds, when no error or note
+contains the text, or when the compiler crashes.
+
+Compile-only tests are discovered and excluded like other test files and are
+reported alongside executable tests in the same run. They are built with
+`mojo build --emit object`, so they are not linked or run, need no `main`,
+and are built without AddressSanitizer. A file with both markers, a
+`# COMPILE-FAIL` without text, or text after `# COMPILE-PASS` fails.
 
 ## Module Precompilation
 

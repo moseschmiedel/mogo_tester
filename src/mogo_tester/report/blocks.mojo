@@ -16,6 +16,11 @@ from .results import FileResult, RunSummary
 def print_result_block(mut out: Output, result: FileResult, colors: Colors):
     """Writes the compile command, process output, and PASS/FAIL status."""
     out.write(colors.header(String("=== ", result.path, " ===")) + "\n")
+    var compile_only = result.expectation.compile_only()
+    if compile_only:
+        out.write(
+            colors.label("expect:") + " " + result.expectation.describe() + "\n"
+        )
     out.write(
         colors.label("compile command:")
         + " "
@@ -27,6 +32,17 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         print_process(out, "run", result.run, colors)
     else:
         out.write("run: " + colors.skip("SKIPPED") + "\n")
+    if compile_only:
+        if result.check_failure == "":
+            out.write("check: " + colors.pass_("PASS") + "\n")
+        else:
+            out.write(
+                "check: "
+                + colors.fail("FAIL")
+                + " "
+                + result.check_failure
+                + "\n"
+            )
     var status = colors.pass_("PASS") if result.passed() else colors.fail(
         "FAIL"
     )
