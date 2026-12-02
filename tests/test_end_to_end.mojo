@@ -23,7 +23,7 @@ src=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out=$2; shift 2 ;;
-    -I|-D|--sanitize|--external-libasan) shift 2 ;;
+    -I|-D|--sanitize|--external-libasan|--emit) shift 2 ;;
     -*) shift ;;
     *) src=$1; shift ;;
   esac
@@ -35,6 +35,11 @@ if [ "$cmd" = precompile ]; then
   exit 0
 fi
 if grep -q COMPILE_FAIL "$src"; then echo "fake compile error" >&2; exit 1; fi
+if grep -q '^# FAKE-CRASH' "$src"; then echo "Stack dump:" >&2; kill -SEGV $$; fi
+if grep -q '^# FAKE-ERROR: ' "$src"; then
+  sed -n "s|^# FAKE-ERROR: |$src:1:1: error: |p" "$src" >&2
+  exit 1
+fi
 { echo '#!/bin/sh'; sed -n 's/^# RUN: //p' "$src"; } > "$out"
 chmod +x "$out"
 """
@@ -121,6 +126,48 @@ def test_reports_pass_compile_failure_and_run_failure() raises:
     )
     assert_true("INFO::: running mojo tests paths=[" in r.stderr)
     assert_equal(len(box.artifact_dirs()), 0)
+
+
+def test_compile_pass_and_compile_fail_with_executable_tests() raises:
+    var box = Sandbox()
+    box.add_test("a_run.mojo", "# RUN: echo ran\n")
+    box.add_test("b_pass.mojo", "# COMPILE-PASS\n")
+    box.add_test(
+        "c_fail.mojo", "# COMPILE-FAIL: bad type\n# FAKE-ERROR: bad type\n"
+    )
+    box.add_test("d_succeeds.mojo", "# COMPILE-FAIL: bad type\n")
+    box.add_test(
+        "e_other.mojo", "# COMPILE-FAIL: bad type\n# FAKE-ERROR: other\n"
+    )
+    box.add_test("f_crash.mojo", "# COMPILE-FAIL: bad type\n# FAKE-CRASH\n")
+    box.add_test("g_broken.mojo", "# COMPILE-PASS\n# FAKE-ERROR: oops\n")
+    var r = box.run(["--no-color", box.root + "/t"])
+    assert_equal(r.exit_code, 1)
+    assert_true(
+        "Summary: total=7 passed=3 failed_compile=4 failed_run=0" in r.stdout
+    )
+    assert_true("run output:\nran\nresult: PASS" in r.stdout)
+    assert_true(
+        'expect: COMPILE-FAIL "bad type"\ncompile command: mojo build'
+        " --emit object -o "
+        in r.stdout
+    )
+    assert_true(
+        "run: SKIPPED\ncheck: FAIL expected a compiler error, but compilation"
+        " succeeded\nresult: FAIL"
+        in r.stdout
+    )
+    assert_true(
+        'check: FAIL expected a compiler error containing "bad type"'
+        in r.stdout
+    )
+    assert_true("check: FAIL compiler crashed (signal: " in r.stdout)
+    assert_true("check: FAIL expected compilation to succeed" in r.stdout)
+    assert_equal(r.stdout.count("check: PASS"), 2)
+    # Only the executable test is built without `--emit object`.
+    var log = box.log()
+    assert_equal(log.count("--emit object"), 6)
+    assert_equal(log.count("build "), 7)
 
 
 def test_runs_doctests_without_test_paths() raises:

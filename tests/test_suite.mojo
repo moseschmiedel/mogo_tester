@@ -28,6 +28,14 @@ from mogo_tester.suite.exclude import (
     exclude_matches,
     glob_match,
 )
+from mogo_tester.process.result import ProcessResult
+from mogo_tester.suite.expectations import (
+    EXPECT_COMPILE_FAIL,
+    EXPECT_COMPILE_PASS,
+    EXPECT_RUN,
+    Expectation,
+    compile_only_failure,
+)
 from mogo_tester.suite.markers import SourceMarkers, read_markers
 
 
@@ -260,6 +268,119 @@ def test_marker_preserves_unicode_across_chunk_boundary() raises:
     var padding = String("a") * (511 - prefix.byte_length())
     var markers = markers_for(prefix + padding + "é\ndef main(): pass\n")
     assert_equal(markers.build_args, ["-D", "VALUE=" + padding + "é"])
+
+
+def test_compile_expectation_markers() raises:
+    var run = markers_for("# SKIP_ASAN\ndef main(): pass\n")
+    assert_equal(run.expectation.kind, EXPECT_RUN)
+    assert_false(run.expectation.compile_only())
+    var compile_pass = markers_for("# COMPILE-PASS\ndef f(): pass\n")
+    assert_equal(compile_pass.expectation.kind, EXPECT_COMPILE_PASS)
+    assert_true(compile_pass.expectation.compile_only())
+    assert_equal(compile_pass.expectation.error, "")
+    var compile_fail = markers_for(
+        "# COMPILE-FAIL: cannot implicitly convert\n"
+        "#COMPILE-FAIL ignored\n"
+        "  # COMPILE-FAIL:  to 'Int'  \n"
+        "def main(): pass\n# COMPILE-FAIL: late\n"
+    )
+    assert_equal(compile_fail.expectation.kind, EXPECT_COMPILE_FAIL)
+    assert_equal(
+        compile_fail.expectation.diagnostics,
+        ["cannot implicitly convert", "to 'Int'"],
+    )
+    assert_equal(compile_fail.expectation.error, "")
+    assert_equal(
+        compile_fail.expectation.describe(),
+        'COMPILE-FAIL "cannot implicitly convert" "to \'Int\'"',
+    )
+
+
+def test_invalid_compile_expectation_markers() raises:
+    var both = markers_for("# COMPILE-PASS\n# COMPILE-FAIL: x\n")
+    assert_equal(
+        both.expectation.error,
+        "both # COMPILE-PASS and # COMPILE-FAIL are present",
+    )
+    assert_true(both.expectation.compile_only())
+    var bare = markers_for("# COMPILE-FAIL\n")
+    assert_equal(
+        bare.expectation.error,
+        "# COMPILE-FAIL needs a diagnostic: # COMPILE-FAIL: TEXT",
+    )
+    var empty = markers_for("# COMPILE-FAIL:   \n")
+    assert_equal(empty.expectation.error, bare.expectation.error)
+    var extra = markers_for("# COMPILE-PASS please\n")
+    assert_equal(
+        extra.expectation.error, "# COMPILE-PASS takes no text after the marker"
+    )
+
+
+def compile_result(exit_code: Int, stderr: String) -> ProcessResult:
+    var error = String("")
+    if exit_code > 0:
+        error = String("exit status ", exit_code)
+    elif exit_code < 0:
+        error = "signal: segmentation fault"
+    return ProcessResult("", stderr, False, exit_code, 0, error)
+
+
+def test_compile_only_failure() raises:
+    var compile_pass = Expectation(EXPECT_COMPILE_PASS, [], "")
+    assert_equal(compile_only_failure(compile_pass, compile_result(0, "")), "")
+    assert_equal(
+        compile_only_failure(
+            compile_pass, compile_result(1, "a:1:1: error: x")
+        ),
+        "expected compilation to succeed",
+    )
+
+    var compile_fail = Expectation(
+        EXPECT_COMPILE_FAIL, ["cannot convert", "to 'Int'"], ""
+    )
+    var rejected = compile_result(
+        1, "t.mojo:2:5: error: cannot convert 'S' to 'Int'\n"
+    )
+    assert_equal(compile_only_failure(compile_fail, rejected), "")
+    assert_equal(
+        compile_only_failure(compile_fail, compile_result(0, "")),
+        "expected a compiler error, but compilation succeeded",
+    )
+    assert_equal(
+        compile_only_failure(
+            compile_fail,
+            compile_result(1, "t.mojo:2:5: error: cannot convert 'S'\n"),
+        ),
+        "expected a compiler error containing \"to 'Int'\"",
+    )
+    assert_equal(
+        compile_only_failure(
+            compile_fail,
+            compile_result(
+                1, "t.mojo:2:5: note: cannot convert 'S' to 'Int'\n"
+            ),
+        ),
+        'expected a compiler error containing "cannot convert"',
+    )
+    assert_equal(
+        compile_only_failure(compile_fail, compile_result(-1, "")),
+        "compiler crashed (signal: segmentation fault)",
+    )
+    assert_equal(
+        compile_only_failure(
+            compile_fail,
+            compile_result(
+                1, rejected.stderr + "Please submit a bug report to x\n"
+            ),
+        ),
+        "compiler crashed (exit status 1)",
+    )
+    assert_equal(
+        compile_only_failure(
+            Expectation(EXPECT_COMPILE_PASS, [], "bad"), compile_result(0, "")
+        ),
+        "invalid marker: bad",
+    )
 
 
 def test_markers_for_unreadable_file() raises:

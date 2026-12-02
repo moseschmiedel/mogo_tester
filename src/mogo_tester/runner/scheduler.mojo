@@ -26,6 +26,7 @@ from ..report.progress import (
 from ..report.results import FileResult, RunSummary
 from ..suite.artifacts import binary_path_for
 from ..suite.doctest import Doctest, remap_locations
+from ..suite.expectations import compile_only_failure
 from ..suite.markers import read_markers
 from ..toolchain.asan import asan_reported, mark_asan_failure
 from ..toolchain.commands import compile_command, run_options
@@ -181,8 +182,13 @@ def run_tests(
                 continue
             var path = source.path
             var markers = read_markers(path)
-            var use_asan = cfg.asan and not markers.skip_asan
+            var compile_only = markers.expectation.compile_only()
+            var use_asan = (
+                cfg.asan and not markers.skip_asan and not compile_only
+            )
             var binary_path = binary_path_for(artifact_dir, path)
+            if compile_only:
+                binary_path = Path(String(binary_path) + ".o")
             var command = compile_command(
                 cfg, path, binary_path, markers, use_asan
             )
@@ -197,6 +203,7 @@ def run_tests(
                         ProcessResult.empty(),
                         False,
                         binary_path,
+                        markers.expectation.copy(),
                     ),
                     source^,
                     STAGE_COMPILING,
@@ -218,7 +225,11 @@ def run_tests(
             if jobs[i].stage == STAGE_COMPILING:
                 _remap_doctest_output(finished, jobs[i].source)
                 jobs[i].result.compile = finished^
-                if jobs[i].result.compile.succeeded() and not cancelled:
+                if jobs[i].result.expectation.compile_only():
+                    jobs[i].result.check_failure = compile_only_failure(
+                        jobs[i].result.expectation, jobs[i].result.compile
+                    )
+                elif jobs[i].result.compile.succeeded() and not cancelled:
                     jobs[i].result.did_run = True
                     jobs[i].stage = STAGE_RUNNING
                     reporter.on_progress(

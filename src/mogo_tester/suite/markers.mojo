@@ -2,9 +2,17 @@
 
 from std.pathlib import Path
 
+from .expectations import (
+    EXPECT_COMPILE_FAIL,
+    EXPECT_COMPILE_PASS,
+    Expectation,
+)
+
 comptime HEADER_CHUNK = 512
 comptime NEWLINE = Byte(ord("\n"))
 comptime BUILD_ARGS_MARKER = "# MOJO_BUILD_ARGS:"
+comptime COMPILE_PASS_MARKER = "# COMPILE-PASS"
+comptime COMPILE_FAIL_MARKER = "# COMPILE-FAIL"
 
 
 @fieldwise_init
@@ -17,9 +25,11 @@ struct SourceMarkers(Copyable, Movable):
     """`# SKIP_DEBUG`: drop the exact `-g` build argument for this file."""
     var build_args: List[String]
     """Arguments from `# MOJO_BUILD_ARGS:` lines, in source order."""
+    var expectation: Expectation
+    """`# COMPILE-PASS` or `# COMPILE-FAIL:` lines; run the binary otherwise."""
 
     def __init__(out self):
-        self = Self(False, False, List[String]())
+        self = Self(False, False, List[String](), Expectation())
 
 
 def read_markers(path: Path, out result: SourceMarkers):
@@ -71,6 +81,25 @@ def _apply_marker(line: String, mut markers: SourceMarkers):
         var args = String(line[byte = BUILD_ARGS_MARKER.byte_length() :])
         for field in args.split():
             markers.build_args.append(String(field))
+        return
+    if line.startswith(COMPILE_PASS_MARKER):
+        markers.expectation.set_kind(EXPECT_COMPILE_PASS)
+        var rest = String(line[byte = COMPILE_PASS_MARKER.byte_length() :])
+        if String(rest.strip()) != "":
+            markers.expectation.error = (
+                "# COMPILE-PASS takes no text after the marker"
+            )
+        return
+    if line.startswith(COMPILE_FAIL_MARKER):
+        markers.expectation.set_kind(EXPECT_COMPILE_FAIL)
+        var rest = String(line[byte = COMPILE_FAIL_MARKER.byte_length() :])
+        var diagnostic = String(rest.removeprefix(":").strip())
+        if not rest.startswith(":") or diagnostic == "":
+            markers.expectation.error = (
+                "# COMPILE-FAIL needs a diagnostic: # COMPILE-FAIL: TEXT"
+            )
+            return
+        markers.expectation.diagnostics.append(diagnostic^)
         return
     if "# SKIP_ASAN" in line:
         markers.skip_asan = True

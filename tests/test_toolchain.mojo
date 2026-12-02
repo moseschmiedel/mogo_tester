@@ -10,6 +10,7 @@ from mogo_tester.cli.args import Config
 from mogo_tester.fs.paths import make_temp_dir, remove_all
 from mogo_tester.process.result import CommandOptions, ProcessResult
 from mogo_tester.process.run import run_command
+from mogo_tester.suite.expectations import EXPECT_COMPILE_FAIL
 from mogo_tester.suite.markers import SourceMarkers
 from mogo_tester.toolchain.asan import (
     asan_reported,
@@ -194,6 +195,18 @@ def test_compile_command_with_asan_and_precompile() raises:
     assert_true(options.fake_tty)
     assert_equal(options.env.entries(), ["LD_PRELOAD=/lib/asan.so"])
     assert_equal(len(run_options(cfg, False).env), 0)
+
+
+def test_compile_only_command_emits_object() raises:
+    var cfg = Config()
+    var markers = SourceMarkers()
+    markers.expectation.kind = EXPECT_COMPILE_FAIL
+    assert_equal(
+        compile_command(
+            cfg, Path("t/a.mojo"), Path("/art/a-123.o"), markers, False
+        ),
+        ["mojo", "build", "--emit", "object", "-o", "/art/a-123.o", "t/a.mojo"],
+    )
 
 
 def main() raises:

@@ -13,6 +13,7 @@ from mogo_tester.report.progress import (
     print_progress,
 )
 from mogo_tester.report.results import FileResult, RunSummary
+from mogo_tester.suite.expectations import EXPECT_COMPILE_FAIL, Expectation
 
 
 def result(
@@ -126,6 +127,40 @@ def test_combined_output_falls_back_to_error() raises:
     assert_true("run output:\nsignal: killed\n" in out.buffer)
     assert_false(file.passed())
     assert_true(file.run_failed())
+
+
+def test_result_block_for_compile_only() raises:
+    var file = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "--emit", "object", "t/a.mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        Expectation(EXPECT_COMPILE_FAIL, ["bad"], ""),
+        "expected a compiler error, but compilation succeeded",
+    )
+    var out = Output(capture=True)
+    print_result_block(out, file, Colors(False))
+    assert_equal(
+        out.buffer,
+        "=== t/a.mojo ===\n"
+        + 'expect: COMPILE-FAIL "bad"\n'
+        + "compile command: mojo build --emit object t/a.mojo\n"
+        + "compile: PASS exit=0 duration=1.5ms\n"
+        + "compile stdout:\n"
+        + "compile stderr:\n"
+        + "run: SKIPPED\n"
+        + "check: FAIL expected a compiler error, but compilation succeeded\n"
+        + "result: FAIL\n\n",
+    )
+    assert_true(file.compile_failed())
+    assert_false(file.run_failed())
+    file.check_failure = ""
+    assert_true(file.passed())
+    var summary = RunSummary()
+    summary.add(file)
+    assert_equal(summary.passed, 1)
 
 
 def test_summary_counts() raises:
