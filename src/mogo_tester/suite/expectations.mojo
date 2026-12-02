@@ -7,12 +7,14 @@ comptime EXPECT_RUN = 0
 comptime EXPECT_COMPILE_PASS = 1
 """`# COMPILE-PASS`: the source must compile; it is not linked or run."""
 comptime EXPECT_COMPILE_FAIL = 2
-"""`# COMPILE-FAIL: TEXT`: the compiler must reject the source with an
-error diagnostic containing each TEXT."""
+"""`# COMPILE-FAIL: TEXT`: the compiler must reject the source, and each TEXT
+must appear in an error or note diagnostic."""
 
 comptime COMPILER_ERROR_EXIT = 1
 """Exit status of `mojo build` when it rejects a source."""
-comptime ERROR_PREFIX = "error:"
+comptime MATCHED_SEVERITIES: List[StaticString] = ["error", "note"]
+"""Diagnostic severities whose messages `COMPILE-FAIL` text can match."""
+comptime SEVERITIES: List[StaticString] = ["error", "note", "warning"]
 
 
 @fieldwise_init
@@ -76,10 +78,18 @@ def compile_only_failure(
     if _crashed(compile, output):
         reason = String("compiler crashed (", compile.error, ")")
         return
+    var messages = _error_and_note_messages(output)
     for diagnostic in expectation.diagnostics:
-        if not _has_error_with(output, diagnostic):
+        var found = False
+        for message in messages:
+            if diagnostic in message:
+                found = True
+                break
+        if not found:
             reason = String(
-                'expected a compiler error containing "', diagnostic, '"'
+                'expected a compiler error or note containing "',
+                diagnostic,
+                '"',
             )
             return
 
@@ -91,12 +101,37 @@ def _crashed(compile: ProcessResult, output: String) -> Bool:
     return "Stack dump:" in output or "Please submit a bug report" in output
 
 
-def _has_error_with(output: String, diagnostic: String) -> Bool:
-    """Reports whether a line has `error:` followed by the diagnostic."""
+def _error_and_note_messages(output: String, out messages: List[String]):
+    """Returns the messages of the error and note lines in compiler output.
+
+    A diagnostic line starts without indentation and reads
+    `LOCATION: SEVERITY: MESSAGE` or `SEVERITY: MESSAGE`. Indented lines,
+    such as echoed source, are skipped, and the first severity on a line
+    decides its kind, so a warning that quotes `error:` does not count.
+    """
+    messages = List[String]()
     for line in output.splitlines():
-        var at = line.find(ERROR_PREFIX)
-        if at < 0:
+        if line.startswith(" ") or line.startswith("\t"):
             continue
-        if diagnostic in line[byte = at + ERROR_PREFIX.byte_length() :]:
-            return True
-    return False
+        var start = -1
+        var end = 0
+        var severity = String("")
+        for candidate in materialize[SEVERITIES]():
+            var marker = String(candidate, ":")
+            var at: Int
+            if line.startswith(marker):
+                at = 0
+            else:
+                at = line.find(String(": ", marker))
+                if at < 0:
+                    continue
+                at += 2
+            if start < 0 or at < start:
+                start = at
+                end = at + marker.byte_length()
+                severity = String(candidate)
+        if start < 0:
+            continue
+        for matched in materialize[MATCHED_SEVERITIES]():
+            if severity == matched:
+                messages.append(String(line[byte=end:].strip()))

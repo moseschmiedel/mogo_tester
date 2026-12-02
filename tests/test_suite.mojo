@@ -351,16 +351,59 @@ def test_compile_only_failure() raises:
             compile_fail,
             compile_result(1, "t.mojo:2:5: error: cannot convert 'S'\n"),
         ),
-        "expected a compiler error containing \"to 'Int'\"",
+        "expected a compiler error or note containing \"to 'Int'\"",
+    )
+    # Mojo reports constraint failures in a note under a generic error.
+    var constraint = Expectation(
+        EXPECT_COMPILE_FAIL,
+        ["Duplicate component types", "function instantiation failed"],
+        "",
+    )
+    assert_equal(
+        compile_only_failure(
+            constraint,
+            compile_result(
+                1,
+                (
+                    "t.mojo:6:5: error: function instantiation failed\n"
+                    "def main():\n"
+                    "    ^\n"
+                    "Included from t.mojo:3:\n"
+                    "src/c.mojo:264:13: note: constraint failed: Duplicate"
+                    " component types are not allowed.\n"
+                    "/bin/mojo: error: failed to run the pass manager\n"
+                ),
+            ),
+        ),
+        "",
+    )
+    # Warnings, echoed source, and other output do not count, and a note
+    # alone still needs the compiler to reject the source.
+    var not_diagnostics = (
+        "t.mojo:2:5: warning: cannot convert 'S' to 'Int'\n"
+        "t.mojo:2:5: warning: x: error: cannot convert 'S' to 'Int'\n"
+        "    _ = f()  # note: cannot convert 'S' to 'Int'\n"
+        "  error: cannot convert 'S' to 'Int'\n"
+        "cannot convert 'S' to 'Int'\n"
+        "t.mojo:1:1: error: failed\n"
+    )
+    assert_equal(
+        compile_only_failure(compile_fail, compile_result(1, not_diagnostics)),
+        'expected a compiler error or note containing "cannot convert"',
     )
     assert_equal(
         compile_only_failure(
             compile_fail,
-            compile_result(
-                1, "t.mojo:2:5: note: cannot convert 'S' to 'Int'\n"
-            ),
+            compile_result(0, "t.mojo:2:5: note: cannot convert 'S' to 'Int'"),
         ),
-        'expected a compiler error containing "cannot convert"',
+        "expected a compiler error, but compilation succeeded",
+    )
+    assert_equal(
+        compile_only_failure(
+            compile_fail,
+            compile_result(1, "error: cannot convert 'S' to 'Int'\n"),
+        ),
+        "",
     )
     assert_equal(
         compile_only_failure(compile_fail, compile_result(-1, "")),

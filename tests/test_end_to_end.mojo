@@ -36,6 +36,11 @@ if [ "$cmd" = precompile ]; then
 fi
 if grep -q COMPILE_FAIL "$src"; then echo "fake compile error" >&2; exit 1; fi
 if grep -q '^# FAKE-CRASH' "$src"; then echo "Stack dump:" >&2; kill -SEGV $$; fi
+if grep -q '^# FAKE-NOTE: ' "$src"; then
+  echo "$src:1:1: error: function instantiation failed" >&2
+  sed -n "s|^# FAKE-NOTE: |$src:2:1: note: |p" "$src" >&2
+  exit 1
+fi
 if grep -q '^# FAKE-ERROR: ' "$src"; then
   sed -n "s|^# FAKE-ERROR: |$src:1:1: error: |p" "$src" >&2
   exit 1
@@ -141,10 +146,13 @@ def test_compile_pass_and_compile_fail_with_executable_tests() raises:
     )
     box.add_test("f_crash.mojo", "# COMPILE-FAIL: bad type\n# FAKE-CRASH\n")
     box.add_test("g_broken.mojo", "# COMPILE-PASS\n# FAKE-ERROR: oops\n")
+    box.add_test(
+        "h_note.mojo", "# COMPILE-FAIL: bad type\n# FAKE-NOTE: bad type\n"
+    )
     var r = box.run(["--no-color", box.root + "/t"])
     assert_equal(r.exit_code, 1)
     assert_true(
-        "Summary: total=7 passed=3 failed_compile=4 failed_run=0" in r.stdout
+        "Summary: total=8 passed=4 failed_compile=4 failed_run=0" in r.stdout
     )
     assert_true("run output:\nran\nresult: PASS" in r.stdout)
     assert_true(
@@ -158,16 +166,16 @@ def test_compile_pass_and_compile_fail_with_executable_tests() raises:
         in r.stdout
     )
     assert_true(
-        'check: FAIL expected a compiler error containing "bad type"'
+        'check: FAIL expected a compiler error or note containing "bad type"'
         in r.stdout
     )
     assert_true("check: FAIL compiler crashed (signal: " in r.stdout)
     assert_true("check: FAIL expected compilation to succeed" in r.stdout)
-    assert_equal(r.stdout.count("check: PASS"), 2)
+    assert_equal(r.stdout.count("check: PASS"), 3)
     # Only the executable test is built without `--emit object`.
     var log = box.log()
-    assert_equal(log.count("--emit object"), 6)
-    assert_equal(log.count("build "), 7)
+    assert_equal(log.count("--emit object"), 7)
+    assert_equal(log.count("build "), 8)
 
 
 def test_runs_doctests_without_test_paths() raises:

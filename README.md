@@ -243,10 +243,21 @@ def main():
     var x: Int = "one"
 ```
 
-The text is matched literally against the rest of each `error:` line in the
-compiler output. Repeat the marker to require several texts; each must appear
-in some error line. A compile-fail test fails when compilation succeeds, when
-no error contains the text, or when the compiler crashes.
+The text is matched literally against the message of each error and note
+diagnostic in the compiler output, such as `FILE:LINE:COL: error: MESSAGE`
+or `FILE:LINE:COL: note: MESSAGE`. Notes count because Mojo often reports the
+specific reason under a generic error:
+
+```text
+test.mojo:6:5: error: function instantiation failed
+...
+src/lib.mojo:264:13: note: constraint failed: Duplicate types are not allowed.
+```
+
+Warnings, echoed source lines, and other output are not matched. Repeat the
+marker to require several texts; each must appear in some error or note. A
+compile-fail test fails when compilation succeeds, when no error or note
+contains the text, or when the compiler crashes.
 
 Compile-only tests are discovered and excluded like other test files and are
 reported alongside executable tests in the same run. They are built with

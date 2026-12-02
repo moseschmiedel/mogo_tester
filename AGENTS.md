@@ -127,6 +127,7 @@ gh release view TAG --repo moseschmiedel/mogo_tester
   read whole files.
 - `# COMPILE-PASS` and `# COMPILE-FAIL: TEXT` make a test compile-only
   (`suite.expectations`): it is built with `--emit object`, never run, and
-  never uses ASAN. A compiler exit other than status 1, or a crash report in
-  its output, counts as a crash.
+  never uses ASAN. `COMPILE-FAIL` text matches unindented `error:` and
+  `note:` diagnostic lines, not warnings or echoed source. A compiler exit
+  other than status 1, or a crash report in its output, counts as a crash.
 - Diagnostics go through `std.logger` on stderr (`app.logger()`).
