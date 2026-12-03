@@ -8,18 +8,22 @@ from ..suite.markers import SourceMarkers
 
 
 def mojo_build_args_for_file(
-    args: List[String], markers: SourceMarkers, out result: List[String]
+    args: List[String],
+    markers: SourceMarkers,
+    target_triple: String = "",
+    out result: List[String],
 ):
     """Returns suite-wide arguments followed by arguments from the file header.
 
     The `# SKIP_DEBUG` marker drops the exact `-g` suite-wide argument.
+    `# MOJO_BUILD_ARGS[PATTERN]:` flags are included when PATTERN matches
+    target_triple.
     """
     result = List[String](capacity=len(args) + len(markers.build_args))
     for arg in args:
         if not (markers.skip_debug and arg == "-g"):
             result.append(arg)
-    for arg in markers.build_args:
-        result.append(arg)
+    result.extend(markers.build_args_for_target(target_triple))
 
 
 def compile_command(
@@ -28,18 +32,21 @@ def compile_command(
     binary_path: Path,
     markers: SourceMarkers,
     use_asan: Bool,
+    target_triple: String = "",
     out argv: List[String],
 ):
     """Builds the `mojo build` argv for one test file.
 
     Compile-only sources are built with `--emit object`, so they are not
-    linked.
+    linked. target_triple selects the `# MOJO_BUILD_ARGS[PATTERN]:` flags.
     """
     argv = ["mojo", "build"]
     if markers.expectation.compile_only():
         argv.append("--emit")
         argv.append("object")
-    argv.extend(mojo_build_args_for_file(cfg.mojo_build_args, markers))
+    argv.extend(
+        mojo_build_args_for_file(cfg.mojo_build_args, markers, target_triple)
+    )
     if cfg.precompile_import_dir:
         argv.append("-I")
         argv.append(String(cfg.precompile_import_dir.value()))

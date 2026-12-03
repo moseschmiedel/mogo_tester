@@ -26,10 +26,19 @@ from ..report.progress import (
 from ..report.results import FileResult, RunSummary
 from ..suite.artifacts import binary_path_for
 from ..suite.doctest import Doctest, remap_locations
-from ..suite.expectations import compile_only_failure, run_fail_failure
-from ..suite.markers import read_markers
+from ..suite.expectations import (
+    Expectation,
+    compile_only_failure,
+    run_fail_failure,
+)
+from ..suite.markers import SourceMarkers, read_markers
 from ..toolchain.asan import asan_reported, mark_asan_failure
-from ..toolchain.commands import compile_command, run_options
+from ..toolchain.commands import (
+    compile_command,
+    mojo_build_args_for_file,
+    run_options,
+)
+from ..toolchain.target import TargetResolver, sets_target
 
 
 comptime POLL_INTERVAL_MS = 100
@@ -101,6 +110,43 @@ def _remap_doctest_output(mut result: ProcessResult, source: TestSource):
     result.stderr = remap_locations(result.stderr, generated, doctest)
 
 
+def _failed_before_compile(
+    label: Path,
+    var command: List[String],
+    var compile: ProcessResult,
+    var expectation: Expectation = Expectation(),
+) -> FileResult:
+    """Returns the result for a source that failed before `mojo build` ran.
+
+    `compile.error` names the cause, and is also the check failure of a
+    compile-only or run-fail source.
+    """
+    var check_failure = String("")
+    if expectation.compile_only() or expectation.run_fail():
+        check_failure = compile.error
+    return FileResult(
+        label,
+        command^,
+        compile^,
+        ProcessResult.empty(),
+        False,
+        Path(""),
+        expectation^,
+        check_failure^,
+    )
+
+
+def _target_query_args(cfg: Config, markers: SourceMarkers) -> List[String]:
+    """Returns the build flags that decide a file's effective target.
+
+    Files whose unconditional header flags cannot change the target share
+    the suite-wide flags, so one query serves the whole run.
+    """
+    if sets_target(markers.build_args):
+        return mojo_build_args_for_file(cfg.mojo_build_args, markers)
+    return cfg.mojo_build_args.copy()
+
+
 struct Job(Movable):
     """One test file moving through compile and run stages."""
 
@@ -138,7 +184,9 @@ def run_tests(
     Returns the summary and whether the run was interrupted. On interrupt,
     running children are killed and no further files are started. A doctest
     that could not be generated is reported as a compile failure without
-    invoking `mojo build`.
+    invoking `mojo build`. So is a source with a malformed
+    `# MOJO_BUILD_ARGS[PATTERN]:` marker, or one whose effective target
+    triple cannot be determined.
     """
     var start = monotonic()
     var live = (not out.capture) and isatty(1)
@@ -151,6 +199,7 @@ def run_tests(
     var children = List[Child]()
     var next = 0
     var cancelled = False
+    var targets = TargetResolver()
 
     while True:
         if not cancelled and guard.interrupted():
@@ -168,20 +217,51 @@ def run_tests(
                 reporter.progress.update(source.label, STAGE_DONE)
                 reporter.on_result(
                     out,
-                    FileResult(
+                    _failed_before_compile(
                         source.label,
                         List[String](),
                         ProcessResult.failed(
                             "doctest: " + source.doctest.value().error
                         ),
-                        ProcessResult.empty(),
-                        False,
-                        Path(""),
                     ),
                 )
                 continue
             var path = source.path
             var markers = read_markers(path)
+            var target_triple = String("")
+            if markers.build_args_error != "":
+                reporter.progress.update(source.label, STAGE_COMPILING)
+                reporter.progress.update(source.label, STAGE_DONE)
+                reporter.on_result(
+                    out,
+                    _failed_before_compile(
+                        source.label,
+                        List[String](),
+                        ProcessResult.failed(markers.build_args_error),
+                        markers.expectation.copy(),
+                    ),
+                )
+                continue
+            if len(markers.target_build_args) > 0:
+                var target = targets.resolve(
+                    _target_query_args(cfg, markers), guard
+                )
+                if guard.interrupted():
+                    break
+                if not target.ok():
+                    reporter.progress.update(source.label, STAGE_COMPILING)
+                    reporter.progress.update(source.label, STAGE_DONE)
+                    reporter.on_result(
+                        out,
+                        _failed_before_compile(
+                            source.label,
+                            target.command.copy(),
+                            target.result.copy(),
+                            markers.expectation.copy(),
+                        ),
+                    )
+                    continue
+                target_triple = target.triple
             var compile_only = markers.expectation.compile_only()
             # Sanitizer reports change how a program terminates, so run-fail
             # tests never use ASAN.
@@ -195,7 +275,7 @@ def run_tests(
             if compile_only:
                 binary_path = Path(String(binary_path) + ".o")
             var command = compile_command(
-                cfg, path, binary_path, markers, use_asan
+                cfg, path, binary_path, markers, use_asan, target_triple
             )
             reporter.on_progress(out, source.label, STAGE_COMPILING)
             children.append(Child(command, CommandOptions.plain()))

@@ -14,6 +14,10 @@ All notable changes to this project will be documented in this file.
 - `--run-fail-timeout SECS` kills a run-fail test that runs longer than SECS
   seconds (default 60).
 - Run status lines name the terminating signal, such as `signal=SIGABRT`.
+- `# MOJO_BUILD_ARGS[PATTERN]: FLAGS` passes FLAGS to `mojo build` only when
+  the glob PATTERN matches the file's effective target triple, as reported by
+  `mojo build --print-effective-target`. For example,
+  `# MOJO_BUILD_ARGS[*-apple-darwin*]: --target-accelerator apple-m1`.
 
 ## [3.2.0] - 2026-12-03
 

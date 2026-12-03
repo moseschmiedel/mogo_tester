@@ -20,14 +20,24 @@ cmd=$1
 shift
 out=""
 src=""
+print_target=""
+triple=arm64-apple-darwin27.0.0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --print-effective-target) print_target=1; shift ;;
+    --target-triple) triple=$2; shift 2 ;;
     -o) out=$2; shift 2 ;;
     -I|-D|--sanitize|--external-libasan|--emit) shift 2 ;;
     -*) shift ;;
     *) src=$1; shift ;;
   esac
 done
+if [ -n "$print_target" ]; then
+  if [ "$triple" = bogus ]; then echo "unknown target triple 'bogus'" >&2; exit 1; fi
+  echo "Effective target configuration:"
+  echo "  --target-triple $triple"
+  exit 0
+fi
 if [ "$cmd" = precompile ]; then
   if [ -f "$src/FAIL" ]; then echo "precompile broke" >&2; exit 4; fi
   if [ -f "$src/SLOW" ]; then sleep 30; fi
@@ -270,6 +280,120 @@ def test_run_fail_tests_with_executable_tests() raises:
     var log = box.log()
     assert_equal(log.count("--emit object"), 1)
     assert_equal(log.count("build "), 12)
+
+
+comptime PLATFORM_VARIANTS = """# MOJO_BUILD_ARGS: -D A=1
+# MOJO_BUILD_ARGS[*-apple-darwin*]: --target-accelerator apple-m1
+# MOJO_BUILD_ARGS[*-linux-*]: --target-accelerator sm_80
+"""
+
+
+def _count(text: String, needle: String) -> Int:
+    return len(text.split(needle)) - 1
+
+
+def test_target_build_args_select_by_effective_target() raises:
+    var box = Sandbox()
+    box.add_test("a_host.mojo", PLATFORM_VARIANTS + "# RUN: echo host\n")
+    box.add_test("b_host_too.mojo", PLATFORM_VARIANTS + "# COMPILE-PASS\n")
+    box.add_test(
+        "c_linux.mojo",
+        "# MOJO_BUILD_ARGS: --target-triple x86_64-unknown-linux-gnu\n"
+        + PLATFORM_VARIANTS
+        + "# COMPILE-PASS\n",
+    )
+    box.add_test("d_plain.mojo", "# MOJO_BUILD_ARGS: -D A=1\n# RUN: true\n")
+    var r = box.run(["--no-color", "--parallel", "1", box.root + "/t"])
+    assert_equal(r.exit_code, 0, r.stdout)
+    assert_true(
+        "compile command: mojo build -D A=1 --target-accelerator apple-m1 -o "
+        in r.stdout
+    )
+    assert_true(
+        "compile command: mojo build --emit object -D A=1"
+        " --target-accelerator apple-m1 -o "
+        in r.stdout
+    )
+    assert_true(
+        "compile command: mojo build --emit object --target-triple"
+        " x86_64-unknown-linux-gnu -D A=1 --target-accelerator sm_80 -o "
+        in r.stdout
+    )
+    assert_true("compile command: mojo build -D A=1 -o " in r.stdout)
+    assert_equal(_count(r.stdout, "--target-accelerator"), 3)
+    # One run-wide query, reused by both host files, plus one for the file
+    # that sets its own target triple.
+    var log = box.log()
+    assert_equal(_count(log, "build --print-effective-target"), 2)
+    assert_true(
+        "build --print-effective-target --target-triple"
+        " x86_64-unknown-linux-gnu -D A=1\n"
+        in log
+    )
+    assert_true("build --print-effective-target\n" in log)
+
+
+def test_suite_wide_target_triple_selects_target_build_args() raises:
+    var box = Sandbox()
+    box.add_test("a.mojo", PLATFORM_VARIANTS + "# RUN: true\n")
+    var r = box.run(
+        [
+            "--no-color",
+            "--mojo-build-arg",
+            "--target-triple",
+            "--mojo-build-arg",
+            "aarch64-unknown-linux-gnu",
+            box.root + "/t",
+        ]
+    )
+    assert_equal(r.exit_code, 0, r.stdout)
+    assert_true("-D A=1 --target-accelerator sm_80 -o " in r.stdout)
+    assert_false("apple-m1" in r.stdout)
+
+
+def test_target_build_args_fail_when_target_is_unknown() raises:
+    var box = Sandbox()
+    box.add_test("a.mojo", PLATFORM_VARIANTS + "# RUN: true\n")
+    box.add_test("b.mojo", PLATFORM_VARIANTS + "# COMPILE-PASS\n")
+    box.add_test("c.mojo", "# MOJO_BUILD_ARGS[]: -g\n# RUN: true\n")
+    box.add_test("d.mojo", "# MOJO_BUILD_ARGS[*-linux-*: -g\n# RUN-FAIL: x\n")
+    var r = box.run(
+        [
+            "--no-color",
+            "--mojo-build-args",
+            "--target-triple bogus",
+            box.root + "/t",
+        ]
+    )
+    assert_equal(r.exit_code, 1)
+    assert_true(
+        "Summary: total=4 passed=0 failed_compile=4 failed_run=0" in r.stdout
+    )
+    assert_true(
+        "compile command: mojo build --print-effective-target --target-triple"
+        " bogus\n"
+        in r.stdout
+    )
+    assert_true(
+        "unknown target triple 'bogus'\ncould not determine the effective"
+        " target triple: exit status 1\n"
+        in r.stdout
+    )
+    assert_true(
+        "check: FAIL could not determine the effective target triple: exit"
+        " status 1\n"
+        in r.stdout
+    )
+    assert_true(
+        "empty target pattern in marker: # MOJO_BUILD_ARGS[]: -g\n" in r.stdout
+    )
+    assert_true(
+        "check: FAIL malformed marker, expected # MOJO_BUILD_ARGS[PATTERN]:"
+        " FLAGS: # MOJO_BUILD_ARGS[*-linux-*: -g\n"
+        in r.stdout
+    )
+    assert_equal(_count(box.log(), "--print-effective-target"), 1)
+    assert_false(" -o " in box.log())
 
 
 def test_runs_doctests_without_test_paths() raises:

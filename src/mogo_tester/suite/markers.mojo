@@ -7,14 +7,28 @@ from .expectations import (
     EXPECT_COMPILE_PASS,
     Expectation,
 )
+from .exclude import glob_match
 
 comptime HEADER_CHUNK = 512
 comptime NEWLINE = Byte(ord("\n"))
 comptime BUILD_ARGS_MARKER = "# MOJO_BUILD_ARGS:"
+comptime TARGET_BUILD_ARGS_MARKER = "# MOJO_BUILD_ARGS["
 comptime COMPILE_PASS_MARKER = "# COMPILE-PASS"
 comptime COMPILE_FAIL_MARKER = "# COMPILE-FAIL"
 comptime RUN_FAIL_MARKER = "# RUN-FAIL"
 comptime RUN_SIGNAL_MARKER = "# RUN-SIGNAL"
+
+
+@fieldwise_init
+struct TargetBuildArgs(Copyable, Movable):
+    """Flags from one `# MOJO_BUILD_ARGS[PATTERN]:` line."""
+
+    var pattern: String
+    """Glob matched against the file's effective target triple."""
+    var args: List[String]
+    """Flags passed to `mojo build` when the pattern matches."""
+    var position: Int
+    """Number of unconditional `build_args` that precede this line."""
 
 
 @fieldwise_init
@@ -30,9 +44,40 @@ struct SourceMarkers(Copyable, Movable):
     var expectation: Expectation
     """`# COMPILE-PASS`, `# COMPILE-FAIL:`, `# RUN-FAIL:`, and `# RUN-SIGNAL:`
     lines; run the binary and require success otherwise."""
+    var target_build_args: List[TargetBuildArgs]
+    """`# MOJO_BUILD_ARGS[PATTERN]:` lines, in source order."""
+    var build_args_error: String
+    """Describes a malformed `# MOJO_BUILD_ARGS[` line; empty when valid."""
 
     def __init__(out self):
-        self = Self(False, False, List[String](), Expectation())
+        self = Self(
+            False,
+            False,
+            List[String](),
+            Expectation(),
+            List[TargetBuildArgs](),
+            "",
+        )
+
+    def build_args_for_target(self, triple: String, out args: List[String]):
+        """Returns the header's flags for the target triple, in header order.
+
+        Unconditional flags are always included; flags from a
+        `# MOJO_BUILD_ARGS[PATTERN]:` line only when its glob matches triple.
+        """
+        args = List[String]()
+        var next = 0
+        for i in range(len(self.build_args) + 1):
+            while (
+                next < len(self.target_build_args)
+                and self.target_build_args[next].position == i
+            ):
+                ref marker = self.target_build_args[next]
+                if glob_match(marker.pattern, triple):
+                    args.extend(marker.args.copy())
+                next += 1
+            if i < len(self.build_args):
+                args.append(self.build_args[i])
 
 
 def read_markers(path: Path, out result: SourceMarkers):
@@ -90,6 +135,9 @@ def _apply_marker(line: String, mut markers: SourceMarkers):
         for field in args.split():
             markers.build_args.append(String(field))
         return
+    if line.startswith(TARGET_BUILD_ARGS_MARKER):
+        _apply_target_build_args(line, markers)
+        return
     if line.startswith(COMPILE_PASS_MARKER):
         markers.expectation.set_kind(EXPECT_COMPILE_PASS)
         var rest = String(line[byte = COMPILE_PASS_MARKER.byte_length() :])
@@ -123,3 +171,30 @@ def _apply_marker(line: String, mut markers: SourceMarkers):
         markers.skip_asan = True
     if "# SKIP_DEBUG" in line:
         markers.skip_debug = True
+
+
+def _apply_target_build_args(line: String, mut markers: SourceMarkers):
+    """Apply a `# MOJO_BUILD_ARGS[PATTERN]: FLAGS` line.
+
+    The pattern ends at the first `]:`.
+    """
+    var rest = String(line[byte = TARGET_BUILD_ARGS_MARKER.byte_length() :])
+    var end = rest.find("]:")
+    if end < 0:
+        markers.build_args_error = String(
+            "malformed marker, expected # MOJO_BUILD_ARGS[PATTERN]: FLAGS: ",
+            line,
+        )
+        return
+    var pattern = String(rest[byte=:end].strip())
+    if pattern == "":
+        markers.build_args_error = String(
+            "empty target pattern in marker: ", line
+        )
+        return
+    var args = List[String]()
+    for field in rest[byte = end + 2 :].split():
+        args.append(String(field))
+    markers.target_build_args.append(
+        TargetBuildArgs(pattern^, args^, len(markers.build_args))
+    )

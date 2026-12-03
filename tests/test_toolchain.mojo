@@ -4,14 +4,20 @@ AddressSanitizer runtime lookup.
 
 from std.os import makedirs
 from std.pathlib import Path
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import (
+    TestSuite,
+    assert_equal,
+    assert_false,
+    assert_raises,
+    assert_true,
+)
 
 from mogo_tester.cli.args import Config
 from mogo_tester.fs.paths import make_temp_dir, remove_all
 from mogo_tester.process.result import CommandOptions, ProcessResult
 from mogo_tester.process.run import run_command
 from mogo_tester.suite.expectations import EXPECT_COMPILE_FAIL
-from mogo_tester.suite.markers import SourceMarkers
+from mogo_tester.suite.markers import SourceMarkers, TargetBuildArgs
 from mogo_tester.toolchain.asan import (
     asan_reported,
     glob_match,
@@ -23,7 +29,14 @@ from mogo_tester.toolchain.commands import (
     mojo_build_args_for_file,
     run_options,
 )
+from mogo_tester.posix.signals import InterruptGuard
 from mogo_tester.toolchain.platform import Platform
+from mogo_tester.toolchain.target import (
+    TargetResolver,
+    effective_target_command,
+    parse_effective_target,
+    sets_target,
+)
 
 
 def write_script(path: Path, content: String) raises:
@@ -161,6 +174,91 @@ def test_per_file_build_args_follow_suite_flags() raises:
     assert_equal(
         mojo_build_args_for_file(args, markers),
         ["-D", "ASSERT=all", "--debug-level", "line-tables"],
+    )
+
+
+def test_target_build_args_follow_suite_flags() raises:
+    var markers = SourceMarkers()
+    markers.skip_debug = True
+    markers.build_args = ["-D", "A=1"]
+    markers.target_build_args.append(
+        TargetBuildArgs("*-linux-*", ["--target-accelerator", "sm_80"], 0)
+    )
+    var args: List[String] = ["-g", "-I", "src"]
+    assert_equal(
+        mojo_build_args_for_file(args, markers, "x86_64-unknown-linux-gnu"),
+        ["-I", "src", "--target-accelerator", "sm_80", "-D", "A=1"],
+    )
+    assert_equal(
+        mojo_build_args_for_file(args, markers, "arm64-apple-darwin27.0.0"),
+        ["-I", "src", "-D", "A=1"],
+    )
+
+
+def test_parse_effective_target() raises:
+    var output = String(
+        "Effective target configuration:\n"
+        "  --target-triple arm64-apple-darwin27.0.0\n"
+        "  --target-cpu apple-m4\n"
+    )
+    assert_equal(parse_effective_target(output), "arm64-apple-darwin27.0.0")
+    with assert_raises(contains="no --target-triple line"):
+        _ = parse_effective_target("  --target-cpu apple-m4\n")
+    assert_equal(
+        effective_target_command(["-g", "--target-triple", "x"]),
+        [
+            "mojo",
+            "build",
+            "--print-effective-target",
+            "-g",
+            "--target-triple",
+            "x",
+        ],
+    )
+
+
+def test_sets_target() raises:
+    assert_false(sets_target(["-g", "-D", "TARGET=1", "-I", "src"]))
+    assert_true(sets_target(["--target-triple", "x86_64-unknown-linux-gnu"]))
+    assert_true(sets_target(["--target-cpu=apple-m1"]))
+    assert_true(sets_target(["--march", "x86-64"]))
+    assert_true(sets_target(["--mcpu", "native"]))
+
+
+def test_darwin_and_linux_variants_resolve_on_host() raises:
+    """Resolve the host triple with the real `mojo build` and select the
+    variant for the current platform."""
+    var markers = SourceMarkers()
+    markers.target_build_args.append(
+        TargetBuildArgs("*-apple-darwin*", ["-D", "OS=darwin"], 0)
+    )
+    markers.target_build_args.append(
+        TargetBuildArgs("*-linux-*", ["-D", "OS=linux"], 0)
+    )
+    var guard = InterruptGuard()
+    var resolver = TargetResolver()
+    var host = resolver.resolve(List[String](), guard)
+    assert_true(host.ok(), host.result.error + host.result.stderr)
+    var expected = "OS=linux"
+    var platform = Platform.current()
+    if (
+        platform == Platform.AARCH64_APPLE_MACOSX
+        or platform == Platform.X86_64_APPLE_MACOSX
+    ):
+        expected = "OS=darwin"
+    assert_equal(markers.build_args_for_target(host.triple), ["-D", expected])
+    var linux = resolver.resolve(
+        ["--target-triple", "aarch64-unknown-linux-gnu"], guard
+    )
+    assert_true(linux.ok(), linux.result.error + linux.result.stderr)
+    assert_equal(linux.triple, "aarch64-unknown-linux-gnu")
+    assert_equal(
+        markers.build_args_for_target(linux.triple), ["-D", "OS=linux"]
+    )
+    var bogus = resolver.resolve(["--target-triple", "bogus"], guard)
+    assert_false(bogus.ok())
+    assert_true(
+        "could not determine the effective target triple" in bogus.result.error
     )
 
 

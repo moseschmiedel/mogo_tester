@@ -18,7 +18,7 @@ packages listed above it:
 | `posix` | `libc` bindings, `cffi` pointer glue, and thin abstractions: `fd`, `pty`, `spawn`, `signals`, `env` |
 | `process` | Running child processes: `result` (`ProcessResult`, `CommandOptions`), `child` (`Child`), `run` (`poll_children`, `run_command`) |
 | `fs` | `paths` (`clean`, temp dirs, `remove_all`) and `sha256` |
-| `toolchain` | `platform` (`Platform`), `asan` (runtime lookup), `commands` (`mojo build` argv) |
+| `toolchain` | `platform` (`Platform`), `asan` (runtime lookup), `commands` (`mojo build` argv), `target` (effective target triple) |
 | `suite` | `discovery`, `exclude` (`--exclude` glob matching), `doctest` (Modo doctest extraction), `markers`, `expectations` (compile-only verdicts), `artifacts` (binary and `.mojoc` names) |
 | `cli` | `args` (`Config`, `parse_args`, `usage`) |
 | `report` | `output`, `format`, `results`, `progress`, `blocks` |
@@ -125,6 +125,11 @@ gh release view TAG --repo moseschmiedel/mogo_tester
 - `# SKIP_ASAN`, `# SKIP_DEBUG`, and `# MOJO_BUILD_ARGS:` are read from the
   comment header only (`suite.markers.read_markers`), so marker lookup does not
   read whole files.
+- `# MOJO_BUILD_ARGS[PATTERN]:` flags apply when the glob matches the triple
+  from `mojo build --print-effective-target`, queried with the suite-wide
+  args plus the file's unconditional header args. `toolchain.target` caches
+  queries by args; files whose header args set no target flag reuse the
+  run-wide query.
 - `# COMPILE-PASS` and `# COMPILE-FAIL: TEXT` make a test compile-only
   (`suite.expectations`): it is built with `--emit object`, never run, and
   never uses ASAN. `COMPILE-FAIL` text matches unindented `error:` and
