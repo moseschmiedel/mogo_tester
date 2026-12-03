@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-03
+
 ### Added
 
 - `# COMPILE-PASS` and `# COMPILE-FAIL: TEXT` comment-header markers declare
