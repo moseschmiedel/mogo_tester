@@ -4,6 +4,7 @@ from std.pathlib import Path
 
 from ..posix.signals import signal_abbrev
 from ..process.result import ProcessResult
+from ..suite.expectations import EXPECT_COMPILE_FAIL, compiler_crashed
 from .format import (
     combined_output_with_error,
     format_command,
@@ -28,9 +29,24 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         + colors.dim(format_command(result.compile_cmd))
         + "\n"
     )
-    print_process(out, "compile", result.compile, colors)
+    ref expectation = result.expectation
+    print_process(
+        out,
+        "compile",
+        result.compile,
+        colors,
+        expect_failure=expectation.kind == EXPECT_COMPILE_FAIL
+        and expectation.error == "",
+        crashed=_compiler_crashed(result.compile),
+    )
     if result.did_run:
-        print_process(out, "run", result.run, colors)
+        print_process(
+            out,
+            "run",
+            result.run,
+            colors,
+            expect_failure=expectation.run_fail(),
+        )
     else:
         out.write("run: " + colors.skip("SKIPPED") + "\n")
     if checked and (result.check_failure != "" or result.passed()):
@@ -70,17 +86,39 @@ def print_precompile_block(
         + colors.dim(format_command(command))
         + "\n"
     )
-    print_process(out, "precompile", result, colors)
+    print_process(
+        out, "precompile", result, colors, crashed=_compiler_crashed(result)
+    )
     out.write("\n")
 
 
 def print_process(
-    mut out: Output, label: String, result: ProcessResult, colors: Colors
+    mut out: Output,
+    label: String,
+    result: ProcessResult,
+    colors: Colors,
+    expect_failure: Bool = False,
+    crashed: Bool = False,
 ):
-    """Writes status and captured output for one process."""
-    var status = colors.pass_("PASS") if result.succeeded() else colors.fail(
-        "FAIL"
-    )
+    """Writes status and captured output for one process.
+
+    When `expect_failure` is set, a process that fails, including one that
+    could not be launched, is labeled a green `XFAIL` and one that succeeds a
+    red `XPASS`. A process that timed out stays a red `FAIL`, as does any
+    failure when `expect_failure` is not set. A `crashed` process is labeled
+    a red `CRASH`.
+    """
+    var status: String
+    if crashed:
+        status = colors.fail("CRASH")
+    elif result.succeeded():
+        status = colors.fail("XPASS") if expect_failure else colors.pass_(
+            "PASS"
+        )
+    elif expect_failure and not result.timed_out:
+        status = colors.pass_("XFAIL")
+    else:
+        status = colors.fail("FAIL")
     var termination = String("")
     if result.timed_out:
         termination = " timed-out"
@@ -106,6 +144,15 @@ def print_process(
         return
     print_captured(out, label + " stdout", result.stdout)
     print_captured(out, label + " stderr", stderr_with_error(result))
+
+
+def _compiler_crashed(compile: ProcessResult) -> Bool:
+    """Reports whether the compiler ran and crashed instead of finishing."""
+    return (
+        not compile.succeeded()
+        and not compile.launch_failed()
+        and compiler_crashed(compile)
+    )
 
 
 def print_captured(mut out: Output, label: String, value: String):

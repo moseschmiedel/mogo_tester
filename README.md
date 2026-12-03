@@ -217,6 +217,22 @@ A run status line names the terminating signal, as in
 `run: FAIL exit=-1 signal=SIGABRT`, and marks a run killed by
 `--run-fail-timeout` with `timed-out`.
 
+The compile and run status lines label each step `PASS` or `FAIL`, except for
+the step a `COMPILE-FAIL` or `RUN-FAIL` test expects to fail:
+
+| Label | Color | Meaning |
+| --- | --- | --- |
+| `XFAIL` | green | The step failed as expected: the compiler rejected a `COMPILE-FAIL` test, or a `RUN-FAIL` program terminated abnormally or could not be launched. |
+| `XPASS` | red | The step succeeded although it was expected to fail. The test result is `FAIL`. |
+| `CRASH` | red | The compiler crashed: it was killed by a signal, exited with a status other than `1`, or printed a crash report. |
+
+For example, a passing run-fail test prints
+`run: XFAIL exit=-1 signal=SIGABRT`. `CRASH` applies to the compile and
+precompile steps of every test, including `COMPILE-FAIL` tests. A run killed
+by `--run-fail-timeout` is not the expected failure and keeps the red `FAIL`
+label. The `check:` line still reports whether
+the expected diagnostics, output, or signal matched.
+
 Pressing Ctrl-C kills the running compile and test processes, including any
 processes they started, prints the summary for the files that finished,
 removes the artifact directory, and exits with status `1`. Further Ctrl-C

@@ -151,7 +151,7 @@ def test_result_block_for_compile_only() raises:
         "=== t/a.mojo ===\n"
         + 'expect: COMPILE-FAIL "bad"\n'
         + "compile command: mojo build --emit object t/a.mojo\n"
-        + "compile: PASS exit=0 duration=1.5ms\n"
+        + "compile: XPASS exit=0 duration=1.5ms\n"
         + "compile stdout:\n"
         + "compile stderr:\n"
         + "run: SKIPPED\n"
@@ -190,7 +190,7 @@ def test_result_block_for_run_fail() raises:
         + "compile: PASS exit=0 duration=1.5ms\n"
         + "compile stdout:\n"
         + "compile stderr:\n"
-        + "run: FAIL exit=-1 signal=SIGABRT duration=1.5ms\n"
+        + "run: XFAIL exit=-1 signal=SIGABRT duration=1.5ms\n"
         + "run output:\n"
         + "boom\n"
         + "check: PASS\n"
@@ -211,6 +211,110 @@ def test_result_block_for_run_fail() raises:
     var summary = RunSummary()
     summary.add(file)
     assert_equal(summary.failed_compile, 1)
+
+
+def test_expected_failure_status_colors() raises:
+    var colors = Colors(True)
+    var green_xfail = "\x1b[32mXFAIL\x1b[0m"
+    var red_xpass = "\x1b[31mXPASS\x1b[0m"
+    var red_fail = "\x1b[31mFAIL\x1b[0m"
+    var green_pass = "\x1b[32mPASS\x1b[0m"
+    # A compile-fail test rejected by the compiler.
+    var file = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "--emit", "object", "t/a.mojo"],
+        result("", "error: bad\n", False, 1, "exit status 1"),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        Expectation(EXPECT_COMPILE_FAIL, ["bad"], ""),
+    )
+    var out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + green_xfail + " exit=1 " in out.buffer)
+    # A compiler crash is not the expected failure.
+    var red_crash = "\x1b[31mCRASH\x1b[0m"
+    file.compile = result("", "", False, 2, "exit status 2")
+    file.check_failure = "compiler crashed (exit status 2)"
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + red_crash + " exit=2 " in out.buffer)
+    file.compile = result("", "Stack dump:\n", False, 1, "exit status 1")
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + red_crash + " exit=1 " in out.buffer)
+    # A compiler that could not be launched did not crash.
+    file.compile = ProcessResult.failed("mojo: not found")
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + green_xfail + " exit=-1 " in out.buffer)
+    # A compile-fail test that compiles.
+    file.compile = result("", "", False, 0, "")
+    file.check_failure = "expected a compiler error, but compilation succeeded"
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + red_xpass + " exit=0 " in out.buffer)
+    # A run-fail test: abnormal termination, exit 0, and timeout.
+    var run_fail = FileResult(
+        "t/b.mojo",
+        ["mojo", "build", "t/b.mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult("", "", True, -1, 1_500_000, "signal: aborted", 6),
+        True,
+        "out",
+        Expectation(EXPECT_RUN_FAIL, [], ""),
+    )
+    out = Output(capture=True)
+    print_result_block(out, run_fail, colors)
+    assert_true("compile: " + green_pass + " exit=0 " in out.buffer)
+    assert_true(
+        "run: " + green_xfail + " exit=-1 signal=SIGABRT " in out.buffer
+    )
+    run_fail.run = ProcessResult.failed("exec format error")
+    run_fail.check_failure = "could not launch the program (exec format error)"
+    out = Output(capture=True)
+    print_result_block(out, run_fail, colors)
+    assert_true("run: " + green_xfail + " exit=-1 " in out.buffer)
+    run_fail.run = result("", "", True, 0, "")
+    run_fail.check_failure = "expected the program to fail"
+    out = Output(capture=True)
+    print_result_block(out, run_fail, colors)
+    assert_true("run: " + red_xpass + " exit=0 " in out.buffer)
+    run_fail.run = ProcessResult(
+        "", "", True, -1, 1_500_000, "timed out after 1s", 9, True
+    )
+    run_fail.check_failure = "program timed out after 1s"
+    out = Output(capture=True)
+    print_result_block(out, run_fail, colors)
+    assert_true("run: " + red_fail + " exit=-1 timed-out " in out.buffer)
+    # Executable tests keep PASS and FAIL.
+    var plain = FileResult(
+        "t/c.mojo",
+        ["mojo", "build", "t/c.mojo"],
+        result("", "", False, 0, ""),
+        result("", "", True, 2, "exit status 2"),
+        True,
+        "out",
+        Expectation(),
+    )
+    out = Output(capture=True)
+    print_result_block(out, plain, colors)
+    assert_true("compile: " + green_pass + " exit=0 " in out.buffer)
+    assert_true("run: " + red_fail + " exit=2 " in out.buffer)
+    plain.run = ProcessResult.failed("exec format error")
+    out = Output(capture=True)
+    print_result_block(out, plain, colors)
+    assert_true("run: " + red_fail + " exit=-1 " in out.buffer)
+    # A compiler crash is labeled for every kind of test.
+    plain.compile = ProcessResult(
+        "", "", False, -1, 1_500_000, "signal: segfault", 11
+    )
+    plain.did_run = False
+    out = Output(capture=True)
+    print_result_block(out, plain, colors)
+    assert_true(
+        "compile: " + red_crash + " exit=-1 signal=SIGSEGV " in out.buffer
+    )
 
 
 def test_summary_counts() raises:

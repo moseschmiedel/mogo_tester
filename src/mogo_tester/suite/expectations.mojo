@@ -230,7 +230,7 @@ def compile_only_failure(
         reason = "expected a compiler error, but compilation succeeded"
         return
     var output = compile.stdout + "\n" + compile.stderr
-    if _crashed(compile, output):
+    if compiler_crashed(compile):
         reason = String("compiler crashed (", compile.error, ")")
         return
     var messages = _error_and_note_messages(output)
@@ -249,9 +249,15 @@ def compile_only_failure(
             return
 
 
-def _crashed(compile: ProcessResult, output: String) -> Bool:
+def compiler_crashed(compile: ProcessResult) -> Bool:
+    """Reports whether a failed compile crashed instead of rejecting the source.
+
+    A compiler that exits by signal, with a status other than 1, or with a
+    crash report in its output counts as crashed.
+    """
     if compile.exit_code != COMPILER_ERROR_EXIT:
         return True
+    var output = compile.stdout + "\n" + compile.stderr
     # LLVM-based compilers print these when they crash.
     return "Stack dump:" in output or "Please submit a bug report" in output
 
