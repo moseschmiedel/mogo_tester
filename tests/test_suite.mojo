@@ -259,6 +259,65 @@ def test_build_args_from_comment_header() raises:
     )
 
 
+def test_target_build_args_follow_header_order() raises:
+    """Keep conditional and unconditional flags in comment-header order."""
+    var markers = markers_for(
+        "# MOJO_BUILD_ARGS: -D A=1\n"
+        "# MOJO_BUILD_ARGS[*-apple-darwin*]: --target-accelerator apple-m1\n"
+        "# MOJO_BUILD_ARGS: -D B=2\n"
+        "# MOJO_BUILD_ARGS[ *-linux-* ]: --target-accelerator\tsm_80\n"
+        "# MOJO_BUILD_ARGS[x86_64-*]: -D X86=1\n"
+        "def main(): pass\n"
+    )
+    assert_equal(markers.build_args_error, "")
+    assert_equal(markers.build_args, ["-D", "A=1", "-D", "B=2"])
+    assert_equal(len(markers.target_build_args), 3)
+    assert_equal(markers.target_build_args[1].pattern, "*-linux-*")
+    assert_equal(
+        markers.build_args_for_target("arm64-apple-darwin27.0.0"),
+        ["-D", "A=1", "--target-accelerator", "apple-m1", "-D", "B=2"],
+    )
+    assert_equal(
+        markers.build_args_for_target("x86_64-unknown-linux-gnu"),
+        [
+            "-D",
+            "A=1",
+            "-D",
+            "B=2",
+            "--target-accelerator",
+            "sm_80",
+            "-D",
+            "X86=1",
+        ],
+    )
+    assert_equal(
+        markers.build_args_for_target("wasm32-unknown-unknown"),
+        ["-D", "A=1", "-D", "B=2"],
+    )
+
+
+def test_target_build_args_before_unconditional_flags() raises:
+    var markers = markers_for(
+        "# MOJO_BUILD_ARGS[*]: -D FIRST=1\n# MOJO_BUILD_ARGS: -D LAST=1\n"
+    )
+    assert_equal(
+        markers.build_args_for_target("arm64-apple-darwin27.0.0"),
+        ["-D", "FIRST=1", "-D", "LAST=1"],
+    )
+
+
+def test_malformed_target_build_args() raises:
+    var empty = markers_for("# MOJO_BUILD_ARGS[ ]: -g\ndef main(): pass\n")
+    assert_true("empty target pattern" in empty.build_args_error)
+    var unclosed = markers_for("# MOJO_BUILD_ARGS[*-linux-*: -g\n")
+    assert_true("malformed marker" in unclosed.build_args_error)
+    assert_true("*-linux-*: -g" in unclosed.build_args_error)
+    assert_equal(len(unclosed.target_build_args), 0)
+    var valid = markers_for("# MOJO_BUILD_ARGS[*]:\n")
+    assert_equal(valid.build_args_error, "")
+    assert_equal(len(valid.target_build_args), 1)
+
+
 def test_marker_header_longer_than_one_chunk() raises:
     var header = String("")
     for _ in range(100):

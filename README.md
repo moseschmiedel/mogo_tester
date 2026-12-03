@@ -460,6 +460,40 @@ Like `--mojo-build-args`, the marker splits flags on whitespace. Repeat the
 marker to append flags in header order. The file's flags follow suite-wide
 flags, so Mojo uses the per-file value for options such as the debug level.
 
+To pass flags only for some compilation targets, put a glob pattern in
+brackets after the marker name. Mogo Tester applies the flags only when the
+pattern matches the file's effective target triple:
+
+```mojo
+# MOJO_BUILD_ARGS[*-apple-darwin*]: --target-accelerator apple-m1
+# MOJO_BUILD_ARGS[*-linux-*]: --target-accelerator sm_80
+```
+
+Common triples and patterns that match them:
+
+| Target | Example triple | Pattern |
+| --- | --- | --- |
+| macOS | `arm64-apple-darwin25.0.0` | `*-apple-darwin*` |
+| Linux | `x86_64-unknown-linux-gnu` | `*-linux-*` |
+| Linux on x86-64 | `x86_64-unknown-linux-gnu` | `x86_64-*-linux-*` |
+| Linux on AArch64 | `aarch64-unknown-linux-gnu` | `aarch64-*-linux-*` |
+
+Host triples include the OS version, so match macOS with a trailing `*`. The
+pattern syntax is the same as for `--exclude`: `*`, `?`, and `[...]`.
+
+The effective target triple is the one `mojo build --print-effective-target`
+reports for the suite-wide build arguments plus the file's unconditional
+`# MOJO_BUILD_ARGS:` flags. A file that sets its own `--target-triple` thus
+selects the markers for that target. Flags from conditional markers do not
+affect which other conditional markers apply. Mogo Tester queries the triple
+once per run, and again only for files whose unconditional flags set a
+target option such as `--target-triple` or `--target-cpu`.
+
+Flags from both marker forms follow the suite-wide flags in header order. A
+pattern that is empty or not closed by `]:`, or a triple that cannot be
+determined, fails the test with a message that names the cause. Conditional
+markers work in executable and compile-only tests.
+
 Add `# SKIP_DEBUG` to the comment header to drop the exact suite-wide `-g`
 argument for that file.
 
