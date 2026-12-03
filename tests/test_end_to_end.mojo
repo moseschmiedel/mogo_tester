@@ -171,6 +171,9 @@ def test_compile_pass_and_compile_fail_with_executable_tests() raises:
         " --emit object -o "
         in r.stdout
     )
+    assert_true("compile: XPASS exit=0 " in r.stdout)
+    assert_true("compile: XFAIL exit=1 " in r.stdout)
+    assert_true("compile: FAIL exit=-1 signal=SIGSEGV " in r.stdout)
     assert_true(
         "run: SKIPPED\ncheck: FAIL expected a compiler error, but compilation"
         " succeeded\nresult: FAIL"
@@ -246,7 +249,9 @@ def test_run_fail_tests_with_executable_tests() raises:
     assert_true(
         'expect: RUN-FAIL "use after free" RUN-SIGNAL SIGABRT\n' in r.stdout
     )
-    assert_true("run: FAIL exit=-1 signal=SIGABRT duration=" in r.stdout)
+    assert_true("run: XFAIL exit=-1 signal=SIGABRT duration=" in r.stdout)
+    assert_true("run: XFAIL exit=3 duration=" in r.stdout)
+    assert_true("run: XPASS exit=0 duration=" in r.stdout)
     assert_true("core=0\n" in r.stdout)
     assert_equal(r.stdout.count("check: PASS"), 3)
     assert_true("run output:\nran\nresult: PASS" in r.stdout)
@@ -270,7 +275,7 @@ def test_run_fail_tests_with_executable_tests() raises:
     assert_true("check: FAIL build failed (exit status 1)" in r.stdout)
     assert_true("check: FAIL could not launch the program (" in r.stdout)
     assert_true("check: FAIL program timed out after 1s" in r.stdout)
-    assert_true(" timed-out duration=" in r.stdout)
+    assert_true("run: FAIL exit=-1 timed-out duration=" in r.stdout)
     assert_true(
         "check: FAIL invalid marker: both # COMPILE-PASS and # RUN-FAIL are"
         " present"

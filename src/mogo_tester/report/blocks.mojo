@@ -4,6 +4,7 @@ from std.pathlib import Path
 
 from ..posix.signals import signal_abbrev
 from ..process.result import ProcessResult
+from ..suite.expectations import EXPECT_COMPILE_FAIL, compiler_crashed
 from .format import (
     combined_output_with_error,
     format_command,
@@ -28,9 +29,28 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         + colors.dim(format_command(result.compile_cmd))
         + "\n"
     )
-    print_process(out, "compile", result.compile, colors)
+    ref expectation = result.expectation
+    # A compiler crash is not the expected rejection, so it stays `FAIL`.
+    var expect_compile_failure = (
+        expectation.kind == EXPECT_COMPILE_FAIL
+        and expectation.error == ""
+        and (result.compile.succeeded() or not compiler_crashed(result.compile))
+    )
+    print_process(
+        out,
+        "compile",
+        result.compile,
+        colors,
+        expect_failure=expect_compile_failure,
+    )
     if result.did_run:
-        print_process(out, "run", result.run, colors)
+        print_process(
+            out,
+            "run",
+            result.run,
+            colors,
+            expect_failure=expectation.run_fail(),
+        )
     else:
         out.write("run: " + colors.skip("SKIPPED") + "\n")
     if checked and (result.check_failure != "" or result.passed()):
@@ -75,12 +95,28 @@ def print_precompile_block(
 
 
 def print_process(
-    mut out: Output, label: String, result: ProcessResult, colors: Colors
+    mut out: Output,
+    label: String,
+    result: ProcessResult,
+    colors: Colors,
+    expect_failure: Bool = False,
 ):
-    """Writes status and captured output for one process."""
-    var status = colors.pass_("PASS") if result.succeeded() else colors.fail(
-        "FAIL"
-    )
+    """Writes status and captured output for one process.
+
+    When `expect_failure` is set, a process that terminates abnormally is
+    labeled a green `XFAIL` and one that succeeds a red `XPASS`. A process
+    that could not be launched or timed out stays a red `FAIL`, as does any
+    failure when `expect_failure` is not set.
+    """
+    var status: String
+    if result.succeeded():
+        status = colors.fail("XPASS") if expect_failure else colors.pass_(
+            "PASS"
+        )
+    elif expect_failure and not result.timed_out and not result.launch_failed():
+        status = colors.pass_("XFAIL")
+    else:
+        status = colors.fail("FAIL")
     var termination = String("")
     if result.timed_out:
         termination = " timed-out"
