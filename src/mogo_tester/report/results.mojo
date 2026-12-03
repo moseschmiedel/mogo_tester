@@ -10,7 +10,9 @@ struct FileResult(Copyable, Movable):
     """Compile and run outcome for one test source file.
 
     A compile-only source is never run. It passes when `check_failure` is
-    empty, and a failing check counts as a compile failure.
+    empty, and a failing check counts as a compile failure. A run-fail source
+    passes when it compiled, ran, and `check_failure` is empty; a failing
+    check after a successful build counts as a run failure.
     """
 
     var path: Path
@@ -21,7 +23,8 @@ struct FileResult(Copyable, Movable):
     var binary_path: Path
     var expectation: Expectation
     var check_failure: String
-    """Why a compile-only source failed its expectation; empty if it held."""
+    """Why a compile-only or run-fail source failed its expectation; empty if
+    it held."""
 
     def __init__(
         out self,
@@ -46,6 +49,12 @@ struct FileResult(Copyable, Movable):
     def passed(self) -> Bool:
         if self.expectation.compile_only():
             return self.check_failure == ""
+        if self.expectation.run_fail():
+            return (
+                self.compile.succeeded()
+                and self.did_run
+                and self.check_failure == ""
+            )
         return (
             self.compile.succeeded() and self.did_run and self.run.succeeded()
         )
@@ -58,6 +67,10 @@ struct FileResult(Copyable, Movable):
     def run_failed(self) -> Bool:
         if self.expectation.compile_only():
             return False
+        if self.expectation.run_fail():
+            return self.compile.succeeded() and (
+                not self.did_run or self.check_failure != ""
+            )
         return self.compile.succeeded() and (
             not self.did_run or not self.run.succeeded()
         )

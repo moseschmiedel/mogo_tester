@@ -13,7 +13,11 @@ from mogo_tester.report.progress import (
     print_progress,
 )
 from mogo_tester.report.results import FileResult, RunSummary
-from mogo_tester.suite.expectations import EXPECT_COMPILE_FAIL, Expectation
+from mogo_tester.suite.expectations import (
+    EXPECT_COMPILE_FAIL,
+    EXPECT_RUN_FAIL,
+    Expectation,
+)
 
 
 def result(
@@ -161,6 +165,52 @@ def test_result_block_for_compile_only() raises:
     var summary = RunSummary()
     summary.add(file)
     assert_equal(summary.passed, 1)
+
+
+def test_result_block_for_run_fail() raises:
+    var run = ProcessResult(
+        "boom\n", "", True, -1, 1_500_000, "signal: aborted", 6
+    )
+    var file = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "t/a.mojo"],
+        result("", "", False, 0, ""),
+        run^,
+        True,
+        "out",
+        Expectation(EXPECT_RUN_FAIL, ["boom"], ""),
+    )
+    var out = Output(capture=True)
+    print_result_block(out, file, Colors(False))
+    assert_equal(
+        out.buffer,
+        "=== t/a.mojo ===\n"
+        + 'expect: RUN-FAIL "boom"\n'
+        + "compile command: mojo build t/a.mojo\n"
+        + "compile: PASS exit=0 duration=1.5ms\n"
+        + "compile stdout:\n"
+        + "compile stderr:\n"
+        + "run: FAIL exit=-1 signal=SIGABRT duration=1.5ms\n"
+        + "run output:\n"
+        + "boom\n"
+        + "check: PASS\n"
+        + "result: PASS\n\n",
+    )
+    assert_true(file.passed())
+    file.check_failure = "expected the program to fail"
+    assert_false(file.passed())
+    assert_true(file.run_failed())
+    assert_false(file.compile_failed())
+    # A build error counts as a compile failure.
+    file.compile = result("", "error", False, 1, "exit status 1")
+    file.did_run = False
+    file.check_failure = "build failed (exit status 1)"
+    assert_false(file.passed())
+    assert_true(file.compile_failed())
+    assert_false(file.run_failed())
+    var summary = RunSummary()
+    summary.add(file)
+    assert_equal(summary.failed_compile, 1)
 
 
 def test_summary_counts() raises:

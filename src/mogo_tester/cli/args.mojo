@@ -23,6 +23,8 @@ struct Config(Copyable, Movable):
     var asan: Bool
     var asan_runtime: ASANRuntime
     var precompile_import_dir: Optional[Path]
+    var run_fail_timeout: Int
+    """Seconds a run-fail test may run before it is killed; 0 for no limit."""
 
     def __init__(out self):
         self.test_paths = List[Path]()
@@ -39,7 +41,11 @@ struct Config(Copyable, Movable):
         self.asan = False
         self.asan_runtime = ASANRuntime()
         self.precompile_import_dir = None
+        self.run_fail_timeout = DEFAULT_RUN_FAIL_TIMEOUT
 
+
+comptime DEFAULT_RUN_FAIL_TIMEOUT = 60
+"""Default for `--run-fail-timeout`, in seconds."""
 
 comptime VALUE_OPTIONS: List[String] = [
     "parallel",
@@ -48,6 +54,7 @@ comptime VALUE_OPTIONS: List[String] = [
     "precompile",
     "doctests",
     "exclude",
+    "run-fail-timeout",
 ]
 comptime BOOL_OPTIONS: List[String] = [
     "keep-artifacts",
@@ -183,6 +190,8 @@ def parse_args(args: List[String], out cfg: Config) raises UsageError:
                 cfg.doctest_paths.append(Path(value))
             elif name == "exclude":
                 cfg.exclude_patterns.append(value)
+            elif name == "run-fail-timeout":
+                cfg.run_fail_timeout = _parse_int(name, value)
             else:
                 cfg.precompile_paths.append(Path(value))
             continue
@@ -207,6 +216,8 @@ def parse_args(args: List[String], out cfg: Config) raises UsageError:
 
     if cfg.parallel < 1:
         raise UsageError("parallel must be >= 1", False)
+    if cfg.run_fail_timeout < 0:
+        raise UsageError("run-fail-timeout must be >= 0", False)
 
     for value in split_build_args:
         cfg.mojo_build_args.append(value)
@@ -253,6 +264,12 @@ def usage(default_parallel: Int) -> String:
             "  --exclude GLOB            skip test files matching GLOB; may be"
             " repeated\n"
         ),
+        (
+            "  --run-fail-timeout SECS   kill a RUN-FAIL test after SECS"
+            " seconds; 0 disables (default: "
+        ),
+        DEFAULT_RUN_FAIL_TIMEOUT,
+        ")\n",
         (
             "  --keep-artifacts          keep compiled binaries and print the"
             " artifact directory\n"

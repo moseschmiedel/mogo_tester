@@ -104,6 +104,7 @@ failure skips the run step for that file.
 --precompile PATH         precompile Mojo package before building tests; repeatable
 --doctests PATH           run doctests from .mojo and .md files under PATH; repeatable
 --exclude GLOB            skip test files matching GLOB; repeatable
+--run-fail-timeout SECS   kill a RUN-FAIL test after SECS seconds; 0 disables (default: 60)
 --keep-artifacts          keep compiled binaries and print the artifact directory
 --recursive               search directory operands recursively
 --no-color                disable colored output
@@ -192,8 +193,8 @@ Each file gets a result block containing:
 - The full `mojo build` command.
 - Compile status, exit code, duration, stdout, and stderr.
 - Run status, exit code, duration, and output when compilation succeeded.
-- For compile-only tests, the expectation and a `check:` line with the
-  reason a check failed.
+- For compile-only and run-fail tests, the expectation and a `check:` line
+  with the reason a check failed.
 - A final per-file `PASS` or `FAIL`.
 
 The final line is a machine-readable summary:
@@ -206,9 +207,15 @@ Summary: total=3 passed=2 failed_compile=1 failed_run=0 elapsed=1.23s skipped=0
 `total`.
 
 The process exits with status `0` only when all discovered files compile and
-run successfully and all compile-only tests meet their expectation. Compile
-failures, run failures, and failed compile-only checks produce a non-zero exit
-status; a failed compile-only check counts toward `failed_compile`.
+run successfully and all compile-only and run-fail tests meet their
+expectation. Compile failures, run failures, and failed checks produce a
+non-zero exit status. A failed compile-only check counts toward
+`failed_compile`; a run-fail test counts toward `failed_compile` when it does
+not build and toward `failed_run` otherwise.
+
+A run status line names the terminating signal, as in
+`run: FAIL exit=-1 signal=SIGABRT`, and marks a run killed by
+`--run-fail-timeout` with `timed-out`.
 
 Pressing Ctrl-C kills the running compile and test processes, including any
 processes they started, prints the summary for the files that finished,
@@ -265,6 +272,51 @@ reported alongside executable tests in the same run. They are built with
 and are built without AddressSanitizer. A file with both markers, a
 `# COMPILE-FAIL` without text, or text after `# COMPILE-PASS` fails.
 
+## Run-Fail Tests
+
+A run-fail test expects its program to terminate abnormally, for example to
+check that a runtime contract aborts with a diagnostic. Declare the expected
+output in the comment header:
+
+```mojo
+# RUN-FAIL: use after free detected
+# RUN-SIGNAL: any
+from std.os import abort
+
+
+def main():
+    abort("use after free detected")
+```
+
+The file is built and run like an executable test. It passes when the program
+terminates abnormally and its captured output (stdout and stderr) contains the
+`RUN-FAIL` text. Repeat the marker to require several texts; each must appear.
+Without `# RUN-SIGNAL`, a nonzero exit status or any terminating signal counts
+as abnormal termination, so `raise` from `main` also satisfies `RUN-FAIL`.
+
+`# RUN-SIGNAL:` restricts the accepted termination to a signal:
+
+- `# RUN-SIGNAL: any` accepts any signal and rejects a normal nonzero exit.
+  Use it for `abort()`, which raises different signals on different targets.
+- `# RUN-SIGNAL: SIGABRT` accepts only that signal. The name is
+  case-insensitive and the `SIG` prefix is optional.
+
+A run-fail test fails when the program exits with status `0`, when its output
+lacks a `RUN-FAIL` text, when the termination does not match `RUN-SIGNAL`,
+when the file does not build, when the program cannot be launched, or when it
+runs longer than `--run-fail-timeout` seconds (default 60). The `check:` line
+of the result block names the condition.
+
+Run-fail tests honor `# MOJO_BUILD_ARGS`, are discovered and excluded like
+other test files, and are reported alongside them. They run with a core file
+size limit of zero, so a crash leaves no core dump, and they are never built
+with AddressSanitizer, even with `--asan`, because a sanitizer report changes
+how the program terminates and what it prints.
+
+A file that combines `RUN-FAIL` with `COMPILE-PASS` or `COMPILE-FAIL`, uses
+`# RUN-FAIL` without text, or uses `# RUN-SIGNAL` without `RUN-FAIL` or with
+an unknown signal name fails without running.
+
 ## Module Precompilation
 
 Use `--precompile PATH` to run `mojo precompile` for one or more Mojo packages
@@ -316,7 +368,8 @@ AddressSanitizer is opt-in:
 mogo-tester --asan --mojo-build-args "-I src" test
 ```
 
-When `--asan` is enabled, each eligible test is built with:
+When `--asan` is enabled, each eligible test is built with the following
+arguments. Compile-only and run-fail tests are not eligible.
 
 ```text
 --sanitize address --external-libasan PATH-TO-RUNTIME

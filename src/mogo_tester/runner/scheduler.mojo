@@ -26,7 +26,7 @@ from ..report.progress import (
 from ..report.results import FileResult, RunSummary
 from ..suite.artifacts import binary_path_for
 from ..suite.doctest import Doctest, remap_locations
-from ..suite.expectations import compile_only_failure
+from ..suite.expectations import compile_only_failure, run_fail_failure
 from ..suite.markers import read_markers
 from ..toolchain.asan import asan_reported, mark_asan_failure
 from ..toolchain.commands import compile_command, run_options
@@ -183,8 +183,13 @@ def run_tests(
             var path = source.path
             var markers = read_markers(path)
             var compile_only = markers.expectation.compile_only()
+            # Sanitizer reports change how a program terminates, so run-fail
+            # tests never use ASAN.
             var use_asan = (
-                cfg.asan and not markers.skip_asan and not compile_only
+                cfg.asan
+                and not markers.skip_asan
+                and not compile_only
+                and not markers.expectation.run_fail()
             )
             var binary_path = binary_path_for(artifact_dir, path)
             if compile_only:
@@ -237,13 +242,28 @@ def run_tests(
                     )
                     children[i] = Child(
                         [String(jobs[i].result.binary_path)],
-                        run_options(cfg, jobs[i].use_asan),
+                        run_options(
+                            cfg,
+                            jobs[i].use_asan,
+                            jobs[i].result.expectation.run_fail(),
+                        ),
                     )
                     i += 1
                     continue
+                elif (
+                    jobs[i].result.expectation.run_fail()
+                    and not jobs[i].result.compile.succeeded()
+                ):
+                    jobs[i].result.check_failure = String(
+                        "build failed (", jobs[i].result.compile.error, ")"
+                    )
             else:
                 if jobs[i].use_asan and asan_reported(finished):
                     mark_asan_failure(finished)
+                if jobs[i].result.expectation.run_fail():
+                    jobs[i].result.check_failure = run_fail_failure(
+                        jobs[i].result.expectation, finished
+                    )
                 jobs[i].result.run = finished^
             reporter.on_progress(out, jobs[i].result.path, STAGE_DONE)
             var job = jobs.pop(i)
