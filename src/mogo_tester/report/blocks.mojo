@@ -30,18 +30,14 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         + "\n"
     )
     ref expectation = result.expectation
-    # A compiler crash is not the expected rejection, so it stays `FAIL`.
-    var expect_compile_failure = (
-        expectation.kind == EXPECT_COMPILE_FAIL
-        and expectation.error == ""
-        and (result.compile.succeeded() or not compiler_crashed(result.compile))
-    )
     print_process(
         out,
         "compile",
         result.compile,
         colors,
-        expect_failure=expect_compile_failure,
+        expect_failure=expectation.kind == EXPECT_COMPILE_FAIL
+        and expectation.error == "",
+        crashed=_compiler_crashed(result.compile),
     )
     if result.did_run:
         print_process(
@@ -90,7 +86,9 @@ def print_precompile_block(
         + colors.dim(format_command(command))
         + "\n"
     )
-    print_process(out, "precompile", result, colors)
+    print_process(
+        out, "precompile", result, colors, crashed=_compiler_crashed(result)
+    )
     out.write("\n")
 
 
@@ -100,16 +98,20 @@ def print_process(
     result: ProcessResult,
     colors: Colors,
     expect_failure: Bool = False,
+    crashed: Bool = False,
 ):
     """Writes status and captured output for one process.
 
     When `expect_failure` is set, a process that terminates abnormally is
     labeled a green `XFAIL` and one that succeeds a red `XPASS`. A process
     that could not be launched or timed out stays a red `FAIL`, as does any
-    failure when `expect_failure` is not set.
+    failure when `expect_failure` is not set. A `crashed` process is labeled
+    a red `CRASH`.
     """
     var status: String
-    if result.succeeded():
+    if crashed:
+        status = colors.fail("CRASH")
+    elif result.succeeded():
         status = colors.fail("XPASS") if expect_failure else colors.pass_(
             "PASS"
         )
@@ -142,6 +144,15 @@ def print_process(
         return
     print_captured(out, label + " stdout", result.stdout)
     print_captured(out, label + " stderr", stderr_with_error(result))
+
+
+def _compiler_crashed(compile: ProcessResult) -> Bool:
+    """Reports whether the compiler ran and crashed instead of finishing."""
+    return (
+        not compile.succeeded()
+        and not compile.launch_failed()
+        and compiler_crashed(compile)
+    )
 
 
 def print_captured(mut out: Output, label: String, value: String):

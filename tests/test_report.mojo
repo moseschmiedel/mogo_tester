@@ -233,11 +233,21 @@ def test_expected_failure_status_colors() raises:
     print_result_block(out, file, colors)
     assert_true("compile: " + green_xfail + " exit=1 " in out.buffer)
     # A compiler crash is not the expected failure.
+    var red_crash = "\x1b[31mCRASH\x1b[0m"
     file.compile = result("", "", False, 2, "exit status 2")
     file.check_failure = "compiler crashed (exit status 2)"
     out = Output(capture=True)
     print_result_block(out, file, colors)
-    assert_true("compile: " + red_fail + " exit=2 " in out.buffer)
+    assert_true("compile: " + red_crash + " exit=2 " in out.buffer)
+    file.compile = result("", "Stack dump:\n", False, 1, "exit status 1")
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + red_crash + " exit=1 " in out.buffer)
+    # A compiler that could not be launched did not crash.
+    file.compile = ProcessResult.failed("mojo: not found")
+    out = Output(capture=True)
+    print_result_block(out, file, colors)
+    assert_true("compile: " + red_fail + " exit=-1 " in out.buffer)
     # A compile-fail test that compiles.
     file.compile = result("", "", False, 0, "")
     file.check_failure = "expected a compiler error, but compilation succeeded"
@@ -286,6 +296,16 @@ def test_expected_failure_status_colors() raises:
     print_result_block(out, plain, colors)
     assert_true("compile: " + green_pass + " exit=0 " in out.buffer)
     assert_true("run: " + red_fail + " exit=2 " in out.buffer)
+    # A compiler crash is labeled for every kind of test.
+    plain.compile = ProcessResult(
+        "", "", False, -1, 1_500_000, "signal: segfault", 11
+    )
+    plain.did_run = False
+    out = Output(capture=True)
+    print_result_block(out, plain, colors)
+    assert_true(
+        "compile: " + red_crash + " exit=-1 signal=SIGSEGV " in out.buffer
+    )
 
 
 def test_summary_counts() raises:

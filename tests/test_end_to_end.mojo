@@ -130,6 +130,7 @@ def test_reports_pass_compile_failure_and_run_failure() raises:
         " SKIPPED\nresult: FAIL"
         in r.stdout
     )
+    assert_true("compile: FAIL exit=1 " in r.stdout)
     assert_true("run: FAIL exit=2" in r.stdout)
     assert_true("run output:\nboom\nresult: FAIL" in r.stdout)
     assert_true("run output:\nhello\nresult: PASS" in r.stdout)
@@ -173,7 +174,7 @@ def test_compile_pass_and_compile_fail_with_executable_tests() raises:
     )
     assert_true("compile: XPASS exit=0 " in r.stdout)
     assert_true("compile: XFAIL exit=1 " in r.stdout)
-    assert_true("compile: FAIL exit=-1 signal=SIGSEGV " in r.stdout)
+    assert_true("compile: CRASH exit=-1 signal=SIGSEGV " in r.stdout)
     assert_true(
         "run: SKIPPED\ncheck: FAIL expected a compiler error, but compilation"
         " succeeded\nresult: FAIL"
