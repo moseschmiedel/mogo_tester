@@ -28,6 +28,7 @@ def poll_children(mut children: List[Child], timeout_ms: Int) -> Bool:
     for c in range(len(children)):
         if children[c].done():
             continue
+        children[c].enforce_deadline()
         if len(children[c].fds) == 0 or children[c].status:
             waiting_for_exit = True
         for i in range(len(children[c].fds)):

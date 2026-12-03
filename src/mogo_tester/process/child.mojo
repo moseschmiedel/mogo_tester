@@ -35,6 +35,10 @@ struct Child(Movable):
     var start_ns: Int
     var status: Optional[c_int]
     var spawn_error: String
+    var deadline_ns: Int
+    """Monotonic time after which the child is killed; 0 for no limit."""
+    var timeout_ns: Int
+    var timed_out: Bool
 
     def __init__(out self, argv: List[String], options: CommandOptions):
         """Spawns argv. Spawn failures are recorded rather than raised so the
@@ -47,6 +51,11 @@ struct Child(Movable):
         self.start_ns = monotonic()
         self.status = None
         self.spawn_error = ""
+        self.timeout_ns = options.timeout_ns
+        self.deadline_ns = 0
+        if options.timeout_ns > 0:
+            self.deadline_ns = self.start_ns + options.timeout_ns
+        self.timed_out = False
 
         var file: Path
         try:
@@ -61,7 +70,12 @@ struct Child(Movable):
             try:
                 var pty = open_pty()
                 var request = SpawnRequest(
-                    file, argv.copy(), env.copy(), pty[1], pty[1]
+                    file,
+                    argv.copy(),
+                    env.copy(),
+                    pty[1],
+                    pty[1],
+                    options.core_dumps,
                 )
                 try:
                     self.pid = spawn(request)
@@ -87,7 +101,12 @@ struct Child(Movable):
                 close_fd(out[1])
                 raise e^
             var request = SpawnRequest(
-                file, argv.copy(), env^, out[1], err_pipe[1]
+                file,
+                argv.copy(),
+                env^,
+                out[1],
+                err_pipe[1],
+                options.core_dumps,
             )
             try:
                 self.pid = spawn(request)
@@ -114,6 +133,16 @@ struct Child(Movable):
     def kill(mut self):
         """Sends SIGKILL to a still-running child and its process group."""
         if self.spawn_error == "" and not self.status:
+            kill_group(self.pid, SIGKILL)
+
+    def enforce_deadline(mut self):
+        """Kills the child's process group once its timeout has passed."""
+        if self.deadline_ns == 0 or self.timed_out:
+            return
+        if self.spawn_error != "" or self.status:
+            return
+        if Int(monotonic()) >= self.deadline_ns:
+            self.timed_out = True
             kill_group(self.pid, SIGKILL)
 
     def read_ready(mut self, index: Int, mut buf: List[UInt8]):
@@ -190,6 +219,7 @@ struct Child(Movable):
             return
         var status = Int(self.status.value())
         var exit_code: Int
+        var signal = 0
         var error = String("")
         if (status & 0x7F) == 0:
             exit_code = (status >> 8) & 0xFF
@@ -197,7 +227,10 @@ struct Child(Movable):
                 error = String("exit status ", exit_code)
         else:
             exit_code = -1
-            error = "signal: " + signal_name(status & 0x7F)
+            signal = status & 0x7F
+            error = "signal: " + signal_name(signal)
+        if self.timed_out:
+            error = String("timed out after ", _seconds(self.timeout_ns))
         var stdout = String(from_utf8_lossy=Span(self.stdout))
         if self.combined:
             stdout = normalize_pty_output(stdout)
@@ -208,7 +241,17 @@ struct Child(Movable):
             exit_code,
             duration,
             error^,
+            signal,
+            self.timed_out,
         )
+
+
+def _seconds(ns: Int, out text: String):
+    """Formats a duration in whole seconds, or milliseconds below one."""
+    if ns >= 1_000_000_000 and ns % 1_000_000_000 == 0:
+        text = String(ns // 1_000_000_000, "s")
+    else:
+        text = String(ns // 1_000_000, "ms")
 
 
 def _spawn_error(argv: List[String], e: Error) -> String:

@@ -18,6 +18,9 @@ struct SpawnRequest(Movable):
     var env: Environment
     var stdout_fd: c_int
     var stderr_fd: c_int
+    var core_dumps: Bool
+    """Whether the child may write a core dump; False sets its RLIMIT_CORE
+    soft limit to zero."""
 
     def __init__(
         out self,
@@ -26,12 +29,14 @@ struct SpawnRequest(Movable):
         var env: Environment,
         stdout_fd: c_int,
         stderr_fd: c_int,
+        core_dumps: Bool = True,
     ):
         self.file = file
         self.argv = argv^
         self.env = env^
         self.stdout_fd = stdout_fd
         self.stderr_fd = stderr_fd
+        self.core_dumps = core_dumps
 
 
 def spawn(request: SpawnRequest) raises -> c_int:
@@ -40,7 +45,9 @@ def spawn(request: SpawnRequest) raises -> c_int:
 
     The child starts with an empty signal mask and default SIGINT handling,
     and leads a new process group so that `kill_group` also reaches any
-    processes it starts.
+    processes it starts. Without `core_dumps`, the child inherits a zero
+    RLIMIT_CORE soft limit: posix_spawn cannot set limits in the child, so
+    the caller's limit is lowered around the call and then restored.
 
     Returns:
         The child's process ID.
@@ -86,9 +93,21 @@ def spawn(request: SpawnRequest) raises -> c_int:
     var argv = CStringArray(request.argv)
     var envp = CStringArray(request.env.entries())
     var pid = List[c_int](length=1, fill=0)
+    var saved_core = List[UInt64](length=2, fill=0)
+    var lowered_core = False
+    if (
+        not request.core_dumps
+        and libc.getrlimit(libc.RLIMIT_CORE, addr(saved_core)) == 0
+        and saved_core[0] != 0
+    ):
+        var no_core: List[UInt64] = [0, saved_core[1]]
+        lowered_core = libc.setrlimit(libc.RLIMIT_CORE, addr(no_core)) == 0
+        _ = no_core^
     var rc = libc.posix_spawn(
         addr(pid), cstr(file), addr(actions), addr(attr), argv.ptr(), envp.ptr()
     )
+    if lowered_core:
+        _ = libc.setrlimit(libc.RLIMIT_CORE, addr(saved_core))
     _ = libc.posix_spawn_file_actions_destroy(addr(actions))
     _ = libc.posix_spawnattr_destroy(addr(attr))
     # Raw pointers do not keep their owners alive: hold every buffer that
@@ -99,6 +118,7 @@ def spawn(request: SpawnRequest) raises -> c_int:
     _ = dev_null^
     _ = empty_set^
     _ = default_set^
+    _ = saved_core^
     if rc != 0:
         raise Error(libc.strerror(rc))
     return pid[0]

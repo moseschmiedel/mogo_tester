@@ -10,7 +10,11 @@ from mogo_tester.posix.cffi import addr
 from mogo_tester.posix.env import Environment
 from mogo_tester.posix.fd import PollSet, close_fd, make_pipe, read_fd
 from mogo_tester.posix.pty import open_pty
-from mogo_tester.posix.signals import InterruptGuard
+from mogo_tester.posix.signals import (
+    InterruptGuard,
+    signal_abbrev,
+    signal_number,
+)
 from mogo_tester.posix.spawn import is_executable, look_path, signal_name
 
 
@@ -128,6 +132,17 @@ def test_interrupt_guard_observes_sigint_once() raises:
     # Later SIGINTs are ignored instead of terminating the process.
     assert_equal(libc.kill(libc.getpid(), libc.SIGINT), 0)
     assert_true(guard.interrupted())
+
+
+def test_signal_names_and_numbers() raises:
+    assert_equal(signal_number("SIGABRT"), 6)
+    assert_equal(signal_number("abrt"), 6)
+    assert_equal(signal_number("SigSegv"), 11)
+    assert_equal(signal_number("SIGNOPE"), 0)
+    assert_equal(signal_number(""), 0)
+    assert_equal(signal_abbrev(6), "SIGABRT")
+    assert_equal(signal_abbrev(signal_number("SIGBUS")), "SIGBUS")
+    assert_equal(signal_abbrev(64), "signal 64")
 
 
 def main() raises:
