@@ -33,6 +33,21 @@ def test_rejects_invalid_parallel() raises:
     )
 
 
+def test_run_fail_timeout() raises:
+    assert_equal(parse_args(["test"]).run_fail_timeout, 60)
+    assert_equal(
+        parse_args(["--run-fail-timeout=5", "test"]).run_fail_timeout, 5
+    )
+    assert_equal(
+        parse_args(["--run-fail-timeout", "0", "test"]).run_fail_timeout, 0
+    )
+    assert_equal(
+        parse_error(["--run-fail-timeout", "-1", "test"]),
+        "run-fail-timeout must be >= 0",
+    )
+    assert_true("--run-fail-timeout SECS" in usage(4))
+
+
 def test_rejects_unknown_flag() raises:
     try:
         _ = parse_args(["--nope", "test"])

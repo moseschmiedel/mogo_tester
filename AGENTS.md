@@ -130,4 +130,10 @@ gh release view TAG --repo moseschmiedel/mogo_tester
   never uses ASAN. `COMPILE-FAIL` text matches unindented `error:` and
   `note:` diagnostic lines, not warnings or echoed source. A compiler exit
   other than status 1, or a crash report in its output, counts as a crash.
+- `# RUN-FAIL: TEXT` and `# RUN-SIGNAL:` make a run-fail test
+  (`suite.expectations.run_fail_failure`): it is built and run without ASAN,
+  with `RLIMIT_CORE` soft limit 0 and the `--run-fail-timeout` deadline
+  (`CommandOptions.core_dumps`, `timeout_ns`), and passes only on abnormal
+  termination with every TEXT in its output. Invalid marker combinations are
+  compiled only, so they fail without running.
 - Diagnostics go through `std.logger` on stderr (`app.logger()`).

@@ -3,7 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from mogo_tester.posix import libc
-from mogo_tester.posix.cffi import vp
+from mogo_tester.posix.cffi import addr, vp
 from mogo_tester.posix.env import Environment
 from mogo_tester.posix.spawn import kill_group
 from mogo_tester.process.child import Child, normalize_pty_output
@@ -43,12 +43,15 @@ def test_signal_and_missing_executable() raises:
     var killed = run_command(["sh", "-c", "kill -9 $$"], CommandOptions.tty())
     assert_equal(killed.exit_code, -1)
     assert_equal(killed.error, "signal: killed")
+    assert_equal(killed.signal, 9)
+    assert_false(killed.launch_failed())
     var missing = run_command(["mogo-no-such-binary"], CommandOptions.plain())
     assert_equal(missing.exit_code, -1)
     assert_equal(
         missing.error,
         'exec: "mogo-no-such-binary": executable file not found in $PATH',
     )
+    assert_true(missing.launch_failed())
 
 
 def test_children_start_with_default_sigint() raises:
@@ -106,6 +109,44 @@ def test_environment_overrides_reach_child() raises:
         ["sh", "-c", 'echo "$MOGO_PROBE|$HOME"'], CommandOptions(False, env^)
     )
     assert_equal(r.stdout, "one two|/nowhere\n")
+
+
+def test_timeout_kills_process_group() raises:
+    var r = run_command(
+        ["sh", "-c", "echo started; sleep 30 & wait"],
+        CommandOptions(True, Environment(), timeout_ns=300_000_000),
+    )
+    assert_true(r.timed_out)
+    assert_equal(r.error, "timed out after 300ms")
+    assert_equal(r.stdout, "started\n")
+    assert_false(r.launch_failed())
+    assert_true(r.duration_ns < 10_000_000_000)
+    var quick = run_command(
+        ["sh", "-c", "exit 3"],
+        CommandOptions(False, Environment(), timeout_ns=10_000_000_000),
+    )
+    assert_false(quick.timed_out)
+    assert_equal(quick.error, "exit status 3")
+
+
+def test_core_dumps_can_be_disabled_for_one_child() raises:
+    # Raise the soft limit so that lowering it for the child is observable.
+    var limit = List[UInt64](length=2, fill=0)
+    assert_equal(libc.getrlimit(libc.RLIMIT_CORE, addr(limit)), 0)
+    var raised: List[UInt64] = [min(limit[1], UInt64(1 << 20)), limit[1]]
+    assert_equal(libc.setrlimit(libc.RLIMIT_CORE, addr(raised)), 0)
+    var plain = run_command(["sh", "-c", "ulimit -c"], CommandOptions.plain())
+    var no_core = run_command(
+        ["sh", "-c", "ulimit -c"],
+        CommandOptions(False, Environment(), core_dumps=False),
+    )
+    var after = List[UInt64](length=2, fill=0)
+    assert_equal(libc.getrlimit(libc.RLIMIT_CORE, addr(after)), 0)
+    _ = libc.setrlimit(libc.RLIMIT_CORE, addr(limit))
+    assert_equal(no_core.stdout, "0\n")
+    assert_equal(after[0], raised[0])
+    if raised[0] > 0:
+        assert_true(plain.stdout != "0\n")
 
 
 def test_normalize_pty_output() raises:

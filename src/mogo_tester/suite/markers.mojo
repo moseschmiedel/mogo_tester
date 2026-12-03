@@ -13,6 +13,8 @@ comptime NEWLINE = Byte(ord("\n"))
 comptime BUILD_ARGS_MARKER = "# MOJO_BUILD_ARGS:"
 comptime COMPILE_PASS_MARKER = "# COMPILE-PASS"
 comptime COMPILE_FAIL_MARKER = "# COMPILE-FAIL"
+comptime RUN_FAIL_MARKER = "# RUN-FAIL"
+comptime RUN_SIGNAL_MARKER = "# RUN-SIGNAL"
 
 
 @fieldwise_init
@@ -26,7 +28,8 @@ struct SourceMarkers(Copyable, Movable):
     var build_args: List[String]
     """Arguments from `# MOJO_BUILD_ARGS:` lines, in source order."""
     var expectation: Expectation
-    """`# COMPILE-PASS` or `# COMPILE-FAIL:` lines; run the binary otherwise."""
+    """`# COMPILE-PASS`, `# COMPILE-FAIL:`, `# RUN-FAIL:`, and `# RUN-SIGNAL:`
+    lines; run the binary and require success otherwise."""
 
     def __init__(out self):
         self = Self(False, False, List[String](), Expectation())
@@ -40,6 +43,11 @@ def read_markers(path: Path, out result: SourceMarkers):
     grow with the file size. Unreadable files have no markers.
     """
     result = SourceMarkers()
+    _read_header(path, result)
+    result.expectation.finish()
+
+
+def _read_header(path: Path, mut result: SourceMarkers):
     # Keep bytes until a line is complete so a chunk boundary cannot split a
     # UTF-8 sequence before decoding.
     var pending = List[Byte]()
@@ -100,6 +108,16 @@ def _apply_marker(line: String, mut markers: SourceMarkers):
             )
             return
         markers.expectation.diagnostics.append(diagnostic^)
+        return
+    if line.startswith(RUN_FAIL_MARKER):
+        markers.expectation.add_run_fail(
+            String(line[byte = RUN_FAIL_MARKER.byte_length() :])
+        )
+        return
+    if line.startswith(RUN_SIGNAL_MARKER):
+        markers.expectation.set_run_signal(
+            String(line[byte = RUN_SIGNAL_MARKER.byte_length() :])
+        )
         return
     if "# SKIP_ASAN" in line:
         markers.skip_asan = True

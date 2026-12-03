@@ -2,6 +2,7 @@
 
 from std.pathlib import Path
 
+from ..posix.signals import signal_abbrev
 from ..process.result import ProcessResult
 from .format import (
     combined_output_with_error,
@@ -16,8 +17,8 @@ from .results import FileResult, RunSummary
 def print_result_block(mut out: Output, result: FileResult, colors: Colors):
     """Writes the compile command, process output, and PASS/FAIL status."""
     out.write(colors.header(String("=== ", result.path, " ===")) + "\n")
-    var compile_only = result.expectation.compile_only()
-    if compile_only:
+    var checked = result.expectation.checked()
+    if checked:
         out.write(
             colors.label("expect:") + " " + result.expectation.describe() + "\n"
         )
@@ -32,7 +33,7 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         print_process(out, "run", result.run, colors)
     else:
         out.write("run: " + colors.skip("SKIPPED") + "\n")
-    if compile_only:
+    if checked and (result.check_failure != "" or result.passed()):
         if result.check_failure == "":
             out.write("check: " + colors.pass_("PASS") + "\n")
         else:
@@ -80,6 +81,11 @@ def print_process(
     var status = colors.pass_("PASS") if result.succeeded() else colors.fail(
         "FAIL"
     )
+    var termination = String("")
+    if result.timed_out:
+        termination = " timed-out"
+    elif result.signal != 0:
+        termination = " signal=" + signal_abbrev(result.signal)
     out.write(
         String(
             label,
@@ -87,6 +93,7 @@ def print_process(
             status,
             " exit=",
             result.exit_code,
+            termination,
             " duration=",
             format_duration(result.duration_ns),
             "\n",

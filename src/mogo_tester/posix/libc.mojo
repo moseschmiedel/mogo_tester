@@ -56,6 +56,11 @@ comptime SIGKILL: c_int = 9
 comptime SIG_IGN = 1
 """The `SIG_IGN` disposition, as stored in `struct sigaction`."""
 
+comptime RLIMIT_CORE: c_int = 4
+comptime RLIMIT_SIZE = 16
+"""Size of `struct rlimit`: two `rlim_t` (64-bit) values, current then
+maximum."""
+
 comptime POSIX_SPAWN_SETPGROUP: c_short = 0x02
 comptime POSIX_SPAWN_SETSIGDEF: c_short = 0x04
 comptime POSIX_SPAWN_SETSIGMASK: c_short = 0x08
@@ -444,6 +449,43 @@ def sigaddset(set: VoidPtr, sig: c_int) -> c_int:
         0 on success, or -1 with errno set.
     """
     return external_call["sigaddset", c_int](set, sig)
+
+
+# ===-----------------------------------------------------------------------===#
+# sys/resource.h
+# ===-----------------------------------------------------------------------===#
+
+
+@inline(.always)
+def getrlimit(resource: c_int, rlp: VoidPtr) -> c_int:
+    """Reads the calling process's soft and hard limit for a resource.
+
+    Args:
+        resource: Resource identifier such as RLIMIT_CORE.
+        rlp: Writable storage for one `struct rlimit` (RLIMIT_SIZE bytes).
+
+    Returns:
+        0 on success, or -1 with errno set.
+    """
+    return external_call["getrlimit", c_int](resource, rlp)
+
+
+@inline(.always)
+def setrlimit(resource: c_int, rlp: VoidPtr) -> c_int:
+    """Changes the calling process's soft and hard limit for a resource.
+
+    Children created afterwards inherit the new limits.
+
+    Args:
+        resource: Resource identifier such as RLIMIT_CORE.
+        rlp: Readable `struct rlimit` (RLIMIT_SIZE bytes); the soft limit may
+            not exceed the hard limit, and only privileged processes may
+            raise the hard limit.
+
+    Returns:
+        0 on success, or -1 with errno set.
+    """
+    return external_call["setrlimit", c_int](resource, rlp)
 
 
 # ===-----------------------------------------------------------------------===#

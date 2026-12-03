@@ -1,6 +1,7 @@
-"""Ctrl-C (SIGINT) handling."""
+"""Ctrl-C (SIGINT) handling and signal names."""
 
 from std.ffi import c_int
+from std.sys import CompilationTarget
 
 from . import libc
 from .cffi import vp
@@ -47,3 +48,58 @@ struct InterruptGuard(Movable):
         if not self.seen:
             self.seen = _sigint_disposition() == libc.SIG_IGN
         return self.seen
+
+
+def _signal_table(out table: List[Tuple[String, Int]]):
+    """Returns signal names without the `SIG` prefix and their numbers."""
+    table = [
+        ("HUP", 1),
+        ("INT", 2),
+        ("QUIT", 3),
+        ("ILL", 4),
+        ("TRAP", 5),
+        ("ABRT", 6),
+        ("FPE", 8),
+        ("KILL", 9),
+        ("SEGV", 11),
+        ("PIPE", 13),
+        ("ALRM", 14),
+        ("TERM", 15),
+        ("XCPU", 24),
+        ("XFSZ", 25),
+    ]
+    comptime if CompilationTarget.is_macos():
+        table.append(("EMT", 7))
+        table.append(("BUS", 10))
+        table.append(("SYS", 12))
+        table.append(("USR1", 30))
+        table.append(("USR2", 31))
+    else:
+        table.append(("BUS", 7))
+        table.append(("USR1", 10))
+        table.append(("USR2", 12))
+        table.append(("STKFLT", 16))
+        table.append(("SYS", 31))
+
+
+def signal_number(name: String) -> Int:
+    """Returns the number of the signal called name, or 0 if it is unknown.
+
+    The name is matched case-insensitively, with or without the `SIG`
+    prefix, so `SIGABRT`, `ABRT`, and `sigabrt` are equivalent.
+    """
+    var upper = name.upper()
+    var short = String(upper.removeprefix("SIG"))
+    for entry in _signal_table():
+        if short == entry[0]:
+            return entry[1]
+    return 0
+
+
+def signal_abbrev(sig: Int) -> String:
+    """Returns the conventional name of a signal, such as `SIGABRT`, or
+    `signal N` for a number without one."""
+    for entry in _signal_table():
+        if sig == entry[1]:
+            return String("SIG", entry[0])
+    return String("signal ", sig)

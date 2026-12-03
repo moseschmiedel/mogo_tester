@@ -47,6 +47,7 @@ if grep -q '^# FAKE-ERROR: ' "$src"; then
 fi
 { echo '#!/bin/sh'; sed -n 's/^# RUN: //p' "$src"; } > "$out"
 chmod +x "$out"
+if grep -q '^# FAKE-NOEXEC' "$src"; then chmod -x "$out"; fi
 """
 
 
@@ -176,6 +177,99 @@ def test_compile_pass_and_compile_fail_with_executable_tests() raises:
     var log = box.log()
     assert_equal(log.count("--emit object"), 7)
     assert_equal(log.count("build "), 8)
+
+
+def test_run_fail_tests_with_executable_tests() raises:
+    var box = Sandbox()
+    box.add_test("a_run.mojo", "# RUN: echo ran\n")
+    box.add_test(
+        "b_abort.mojo",
+        (
+            "# RUN-FAIL: use after free\n# RUN-SIGNAL: SIGABRT\n"
+            "# RUN: echo use after free >&2\n"
+            # Core dumps are disabled for the expected crash.
+            "# RUN: echo core=$(ulimit -c)\n"
+            "# RUN: kill -ABRT $$\n"
+        ),
+    )
+    box.add_test(
+        "c_exit.mojo",
+        "# RUN-FAIL: bad input\n# RUN: echo bad input\n# RUN: exit 3\n",
+    )
+    box.add_test(
+        "d_any.mojo",
+        "# RUN-FAIL: x\n# RUN-SIGNAL: any\n# RUN: echo x; kill -SEGV $$\n",
+    )
+    box.add_test("e_zero.mojo", "# RUN-FAIL: x\n# RUN: echo x\n")
+    box.add_test("f_text.mojo", "# RUN-FAIL: x\n# RUN: echo y; exit 1\n")
+    box.add_test(
+        "g_any_exit.mojo",
+        "# RUN-FAIL: x\n# RUN-SIGNAL: any\n# RUN: echo x; exit 1\n",
+    )
+    box.add_test(
+        "h_wrong_signal.mojo",
+        "# RUN-FAIL: x\n# RUN-SIGNAL: SIGABRT\n# RUN: echo x; kill -SEGV $$\n",
+    )
+    box.add_test("i_build.mojo", "# RUN-FAIL: x\n# COMPILE_FAIL\n")
+    box.add_test("j_launch.mojo", "# RUN-FAIL: x\n# FAKE-NOEXEC\n")
+    box.add_test(
+        "k_timeout.mojo", "# RUN-FAIL: x\n# RUN: echo x; sleep 30 & wait\n"
+    )
+    box.add_test("l_invalid.mojo", "# RUN-FAIL: x\n# COMPILE-PASS\n")
+    box.add_test("m_excluded.mojo", "# RUN-FAIL: x\n")
+    var r = box.run(
+        [
+            "--no-color",
+            "--run-fail-timeout",
+            "1",
+            "--exclude",
+            "m_*.mojo",
+            box.root + "/t",
+        ]
+    )
+    assert_equal(r.exit_code, 1)
+    assert_true(
+        "Summary: total=12 passed=4 failed_compile=2 failed_run=6" in r.stdout
+    )
+    assert_true("skipped=1\n" in r.stdout)
+    assert_true("SKIP " in r.stdout and "m_excluded.mojo" in r.stdout)
+    assert_true(
+        'expect: RUN-FAIL "use after free" RUN-SIGNAL SIGABRT\n' in r.stdout
+    )
+    assert_true("run: FAIL exit=-1 signal=SIGABRT duration=" in r.stdout)
+    assert_true("core=0\n" in r.stdout)
+    assert_equal(r.stdout.count("check: PASS"), 3)
+    assert_true("run output:\nran\nresult: PASS" in r.stdout)
+    assert_true(
+        "check: FAIL expected the program to fail, but it exited with status 0"
+        in r.stdout
+    )
+    assert_true(
+        'check: FAIL expected the program output to contain "x"' in r.stdout
+    )
+    assert_true(
+        "check: FAIL expected the program to be terminated by a signal, but it"
+        " exited with status 1"
+        in r.stdout
+    )
+    assert_true(
+        "check: FAIL expected the program to be terminated by SIGABRT, but it"
+        " was terminated by SIGSEGV"
+        in r.stdout
+    )
+    assert_true("check: FAIL build failed (exit status 1)" in r.stdout)
+    assert_true("check: FAIL could not launch the program (" in r.stdout)
+    assert_true("check: FAIL program timed out after 1s" in r.stdout)
+    assert_true(" timed-out duration=" in r.stdout)
+    assert_true(
+        "check: FAIL invalid marker: both # COMPILE-PASS and # RUN-FAIL are"
+        " present"
+        in r.stdout
+    )
+    # Only the invalid file is built as an object; run-fail tests link.
+    var log = box.log()
+    assert_equal(log.count("--emit object"), 1)
+    assert_equal(log.count("build "), 12)
 
 
 def test_runs_doctests_without_test_paths() raises:

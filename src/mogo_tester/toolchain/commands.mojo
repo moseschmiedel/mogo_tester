@@ -52,10 +52,22 @@ def compile_command(
     argv.append(String(path))
 
 
-def run_options(cfg: Config, use_asan: Bool, out options: CommandOptions):
+def run_options(
+    cfg: Config,
+    use_asan: Bool,
+    run_fail: Bool = False,
+    out options: CommandOptions,
+):
     """Returns PTY-backed options for a test binary, with the ASAN preload
-    variable when needed."""
+    variable when needed.
+
+    A run-fail binary is expected to crash, so it runs without core dumps
+    and is killed after `cfg.run_fail_timeout` seconds unless that is 0.
+    """
     options = CommandOptions.tty()
+    if run_fail:
+        options.core_dumps = False
+        options.timeout_ns = cfg.run_fail_timeout * 1_000_000_000
     if use_asan:
         options.env.set(
             cfg.asan_runtime.preload_var, String(cfg.asan_runtime.lib_path)

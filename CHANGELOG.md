@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `# RUN-FAIL: TEXT` comment-header markers declare run-fail tests: the
+  program must terminate abnormally, by a nonzero exit or a signal, and its
+  output must contain each TEXT. `# RUN-SIGNAL: SIGNAME` or
+  `# RUN-SIGNAL: any` requires termination by that signal or by any signal.
+  Run-fail tests run without core dumps and without AddressSanitizer.
+- `--run-fail-timeout SECS` kills a run-fail test that runs longer than SECS
+  seconds (default 60).
+- Run status lines name the terminating signal, such as `signal=SIGABRT`.
+
 ## [3.2.0] - 2026-12-03
 
 ### Added

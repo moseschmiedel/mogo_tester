@@ -33,8 +33,12 @@ from mogo_tester.suite.expectations import (
     EXPECT_COMPILE_FAIL,
     EXPECT_COMPILE_PASS,
     EXPECT_RUN,
+    EXPECT_RUN_FAIL,
+    RUN_SIGNAL_ANY,
+    RUN_SIGNAL_NONE,
     Expectation,
     compile_only_failure,
+    run_fail_failure,
 )
 from mogo_tester.suite.markers import SourceMarkers, read_markers
 
@@ -313,6 +317,158 @@ def test_invalid_compile_expectation_markers() raises:
     var extra = markers_for("# COMPILE-PASS please\n")
     assert_equal(
         extra.expectation.error, "# COMPILE-PASS takes no text after the marker"
+    )
+
+
+def test_run_fail_markers() raises:
+    var plain = markers_for(
+        "# RUN-FAIL: use after free\n  # RUN-FAIL:  freed twice \n"
+        "def main(): pass\n# RUN-FAIL: late\n"
+    )
+    assert_equal(plain.expectation.kind, EXPECT_RUN_FAIL)
+    assert_equal(plain.expectation.error, "")
+    assert_true(plain.expectation.run_fail())
+    assert_false(plain.expectation.compile_only())
+    assert_true(plain.expectation.checked())
+    assert_equal(
+        plain.expectation.diagnostics, ["use after free", "freed twice"]
+    )
+    assert_equal(plain.expectation.run_signal, RUN_SIGNAL_NONE)
+    assert_equal(
+        plain.expectation.describe(),
+        'RUN-FAIL "use after free" "freed twice"',
+    )
+    # RUN-SIGNAL may come before RUN-FAIL.
+    var any = markers_for("# RUN-SIGNAL: Any\n# RUN-FAIL: boom\n")
+    assert_equal(any.expectation.error, "")
+    assert_equal(any.expectation.run_signal, RUN_SIGNAL_ANY)
+    assert_equal(any.expectation.describe(), 'RUN-FAIL "boom" RUN-SIGNAL any')
+    var named = markers_for("# RUN-FAIL: boom\n# RUN-SIGNAL: abrt\n")
+    assert_equal(named.expectation.error, "")
+    assert_equal(named.expectation.run_signal, 6)
+    assert_equal(
+        named.expectation.describe(), 'RUN-FAIL "boom" RUN-SIGNAL SIGABRT'
+    )
+
+
+def test_invalid_run_fail_markers() raises:
+    def error_for(content: String) raises -> String:
+        var markers = markers_for(content)
+        # Invalid markers fail without running the binary.
+        assert_true(markers.expectation.compile_only())
+        assert_false(markers.expectation.run_fail())
+        return markers.expectation.error
+
+    assert_equal(
+        error_for("# COMPILE-PASS\n# RUN-FAIL: x\n"),
+        "both # COMPILE-PASS and # RUN-FAIL are present",
+    )
+    assert_equal(
+        error_for("# RUN-FAIL: x\n# COMPILE-FAIL: y\n"),
+        "both # COMPILE-FAIL and # RUN-FAIL are present",
+    )
+    var no_text = "# RUN-FAIL needs the expected output: # RUN-FAIL: TEXT"
+    assert_equal(error_for("# RUN-FAIL\n"), no_text)
+    assert_equal(error_for("# RUN-FAIL:  \n"), no_text)
+    assert_equal(
+        error_for("# RUN-SIGNAL: SIGABRT\n"),
+        "# RUN-SIGNAL requires # RUN-FAIL: TEXT",
+    )
+    assert_equal(
+        error_for("# COMPILE-FAIL: x\n# RUN-SIGNAL: any\n"),
+        "# RUN-SIGNAL requires # RUN-FAIL: TEXT",
+    )
+    assert_equal(
+        error_for("# RUN-FAIL: x\n# RUN-SIGNAL:\n"),
+        "# RUN-SIGNAL needs a signal name or any: # RUN-SIGNAL: SIGABRT",
+    )
+    assert_equal(
+        error_for("# RUN-FAIL: x\n# RUN-SIGNAL: SIGNOPE\n"),
+        '# RUN-SIGNAL names an unknown signal "SIGNOPE"',
+    )
+    assert_equal(
+        error_for("# RUN-FAIL: x\n# RUN-SIGNAL: any\n# RUN-SIGNAL: any\n"),
+        "# RUN-SIGNAL is present more than once",
+    )
+
+
+def run_result(
+    output: String,
+    exit_code: Int,
+    signal: Int = 0,
+    timed_out: Bool = False,
+    error: String = "",
+) -> ProcessResult:
+    var message = error
+    if message == "":
+        if timed_out:
+            message = "timed out after 1s"
+        elif signal != 0:
+            message = "signal: aborted"
+        elif exit_code != 0:
+            message = String("exit status ", exit_code)
+    return ProcessResult(
+        output, "", True, exit_code, 0, message, signal, timed_out
+    )
+
+
+def test_run_fail_failure() raises:
+    var expect = Expectation(EXPECT_RUN_FAIL, ["freed", "twice"], "")
+    assert_equal(run_fail_failure(expect, run_result("freed twice", 3)), "")
+    assert_equal(
+        run_fail_failure(expect, run_result("freed\ntwice", -1, signal=6)),
+        "",
+    )
+    # stderr is searched when output was captured through pipes.
+    var piped = ProcessResult("freed", "twice", False, 1, 0, "exit status 1")
+    assert_equal(run_fail_failure(expect, piped), "")
+    assert_equal(
+        run_fail_failure(expect, run_result("freed twice", 0)),
+        "expected the program to fail, but it exited with status 0",
+    )
+    assert_equal(
+        run_fail_failure(expect, run_result("freed once", 1)),
+        'expected the program output to contain "twice"',
+    )
+    assert_equal(
+        run_fail_failure(
+            expect, run_result("freed twice", -1, signal=9, timed_out=True)
+        ),
+        "program timed out after 1s",
+    )
+    assert_equal(
+        run_fail_failure(
+            expect,
+            ProcessResult.failed("fork/exec t: permission denied"),
+        ),
+        "could not launch the program (fork/exec t: permission denied)",
+    )
+
+    var any = Expectation(EXPECT_RUN_FAIL, ["x"], "", RUN_SIGNAL_ANY)
+    assert_equal(run_fail_failure(any, run_result("x", -1, signal=5)), "")
+    assert_equal(run_fail_failure(any, run_result("x", -1, signal=6)), "")
+    assert_equal(
+        run_fail_failure(any, run_result("x", 1)),
+        (
+            "expected the program to be terminated by a signal, but it exited"
+            " with status 1"
+        ),
+    )
+    var abrt = Expectation(EXPECT_RUN_FAIL, ["x"], "", 6)
+    assert_equal(run_fail_failure(abrt, run_result("x", -1, signal=6)), "")
+    assert_equal(
+        run_fail_failure(abrt, run_result("x", -1, signal=11)),
+        (
+            "expected the program to be terminated by SIGABRT, but it was"
+            " terminated by SIGSEGV"
+        ),
+    )
+    assert_equal(
+        run_fail_failure(abrt, run_result("x", 2)),
+        (
+            "expected the program to be terminated by SIGABRT, but it exited"
+            " with status 2"
+        ),
     )
 
 
