@@ -8,8 +8,8 @@ All notable changes to this project will be documented in this file.
 
 - Compile and run status lines of `COMPILE-FAIL` and `RUN-FAIL` tests label
   the expected failure as a green `XFAIL` instead of a red `FAIL`, and an
-  unexpected success as a red `XPASS` instead of a green `PASS`. A launch
-  failure or a run killed by `--run-fail-timeout` still prints `FAIL`.
+  unexpected success as a red `XPASS` instead of a green `PASS`. A run
+  killed by `--run-fail-timeout` still prints `FAIL`.
   Summary counts and exit status are unchanged.
 - Compile and precompile status lines label a compiler crash, such as a
   signal, an exit status other than `1`, or a crash report, as a red `CRASH`

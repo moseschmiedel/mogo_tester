@@ -102,9 +102,9 @@ def print_process(
 ):
     """Writes status and captured output for one process.
 
-    When `expect_failure` is set, a process that terminates abnormally is
-    labeled a green `XFAIL` and one that succeeds a red `XPASS`. A process
-    that could not be launched or timed out stays a red `FAIL`, as does any
+    When `expect_failure` is set, a process that fails, including one that
+    could not be launched, is labeled a green `XFAIL` and one that succeeds a
+    red `XPASS`. A process that timed out stays a red `FAIL`, as does any
     failure when `expect_failure` is not set. A `crashed` process is labeled
     a red `CRASH`.
     """
@@ -115,7 +115,7 @@ def print_process(
         status = colors.fail("XPASS") if expect_failure else colors.pass_(
             "PASS"
         )
-    elif expect_failure and not result.timed_out and not result.launch_failed():
+    elif expect_failure and not result.timed_out:
         status = colors.pass_("XFAIL")
     else:
         status = colors.fail("FAIL")

@@ -274,6 +274,7 @@ def test_run_fail_tests_with_executable_tests() raises:
         in r.stdout
     )
     assert_true("check: FAIL build failed (exit status 1)" in r.stdout)
+    assert_true("run: XFAIL exit=-1 duration=" in r.stdout)
     assert_true("check: FAIL could not launch the program (" in r.stdout)
     assert_true("check: FAIL program timed out after 1s" in r.stdout)
     assert_true("run: FAIL exit=-1 timed-out duration=" in r.stdout)
