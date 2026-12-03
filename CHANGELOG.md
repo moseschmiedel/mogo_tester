@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-03
+
 ### Changed
 
 - Compile and run status lines of `COMPILE-FAIL` and `RUN-FAIL` tests label
