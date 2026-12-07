@@ -363,9 +363,24 @@ not supported
 result: KNOWN-FAILURE closures cannot capture by reference yet, see #57
 ```
 
-Any failure of the normal verdict counts as the known failure, including a
-failure in a different way than before, such as a compiler crash or a
-timeout. Check the block of a known failure when its cause matters.
+Without further markers, any failure of the normal verdict counts as the
+known failure, except a compiler crash or a run killed by
+`--run-fail-timeout`. Those rarely document a gap, so they fail with
+`failed differently than the known failure` and the cause.
+
+To pin the known failure to its cause, add `# KNOWN-FAILURE-OUTPUT: TEXT`:
+
+```mojo
+# KNOWN-FAILURE: closures cannot capture by reference yet, see #57
+# KNOWN-FAILURE-OUTPUT: cannot capture
+```
+
+The text is matched literally against the compile output and, when the
+program ran, its output. Repeat the marker to require several texts. With
+the marker, a failure is known only when every text appears, and then any
+failure counts, including a compiler crash or a timeout. A failure without
+the text fails with `failed differently than the known failure: output does
+not contain "TEXT"`.
 
 When a marked test passes, the result is `FAIL` with
 `passed despite # KNOWN-FAILURE; remove the marker`, and the run exits with
@@ -375,7 +390,8 @@ so the test becomes an ordinary regression test.
 
 The marker combines with `COMPILE-PASS`, `COMPILE-FAIL`, and `RUN-FAIL`, and
 marked files are discovered and excluded like other test files. A
-`# KNOWN-FAILURE` without a reason, or a second `# KNOWN-FAILURE` line, is a
+`# KNOWN-FAILURE` without a reason, a second `# KNOWN-FAILURE` line, or a
+`# KNOWN-FAILURE-OUTPUT` without text or without `# KNOWN-FAILURE` is a
 header error: the file fails without running and is not a known failure.
 Other header errors in a marked file fail it the same way.
 
