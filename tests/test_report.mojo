@@ -463,6 +463,60 @@ def test_unexpected_pass_of_known_failure() raises:
     assert_true(summary.failed())
 
 
+def test_known_failure_that_fails_differently() raises:
+    # Without KNOWN-FAILURE-OUTPUT, a compiler crash is not the known failure.
+    var crash = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "t/a.mojo"],
+        result("", "Stack dump:\n", False, 1, "exit status 1"),
+        ProcessResult.empty(),
+        False,
+        "out",
+        known(EXPECT_RUN),
+    )
+    assert_false(crash.known_failure())
+    assert_equal(crash.failed_differently(), "compiler crashed (exit status 1)")
+    assert_true(crash.compile_failed())
+    var out = Output(capture=True)
+    print_result_block(out, crash, Colors(False))
+    assert_true(
+        "compile: CRASH exit=1 " in out.buffer
+        and out.buffer.endswith(
+            "result: FAIL failed differently than the known failure: compiler"
+            " crashed (exit status 1)\n\n"
+        )
+    )
+    # Neither is a timeout.
+    var timeout = FileResult(
+        "t/b.mojo",
+        ["mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult(
+            "", "", True, -1, 1_500_000, "timed out after 1s", 9, True
+        ),
+        True,
+        "out",
+        known(EXPECT_RUN_FAIL, ["boom"]),
+        "program timed out after 1s",
+    )
+    assert_false(timeout.known_failure())
+    assert_equal(timeout.failed_differently(), "program timed out after 1s")
+    assert_true(timeout.run_failed())
+    # KNOWN-FAILURE-OUTPUT accepts any failure whose output has every text.
+    crash.expectation.known_failure_output = ["Stack dump"]
+    assert_true(crash.known_failure())
+    assert_false(crash.compile_failed())
+    timeout.expectation.known_failure_output = ["absent"]
+    assert_equal(
+        timeout.failed_differently(), 'output does not contain "absent"'
+    )
+    var summary = RunSummary()
+    summary.add(crash)
+    summary.add(timeout)
+    assert_equal(summary.known_failures, 1)
+    assert_equal(summary.failed_run, 1)
+
+
 def test_summary_counts() raises:
     var summary = RunSummary()
     summary.total = 3

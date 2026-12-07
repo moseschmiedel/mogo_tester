@@ -402,6 +402,19 @@ def test_known_failure_marker() raises:
     assert_false(late.expectation.known_failing())
 
 
+def test_known_failure_output_marker() raises:
+    var markers = markers_for(
+        "# KNOWN-FAILURE-OUTPUT: Stack dump\n# KNOWN-FAILURE: see #1\n"
+        "  # KNOWN-FAILURE-OUTPUT:  closure  \n"
+    )
+    assert_equal(markers.expectation.error, "")
+    assert_equal(markers.expectation.known_failure, "see #1")
+    assert_equal(
+        markers.expectation.known_failure_output, ["Stack dump", "closure"]
+    )
+    assert_true(markers.expectation.known_failing())
+
+
 def test_invalid_known_failure_marker() raises:
     def error_for(content: String) raises -> String:
         var markers = markers_for(content)
@@ -417,6 +430,17 @@ def test_invalid_known_failure_marker() raises:
     assert_equal(
         error_for("# KNOWN-FAILURE: a\n# KNOWN-FAILURE: b\n"),
         "# KNOWN-FAILURE is present more than once",
+    )
+    assert_equal(
+        error_for("# KNOWN-FAILURE: gap\n# KNOWN-FAILURE-OUTPUT:\n"),
+        (
+            "# KNOWN-FAILURE-OUTPUT needs the expected output:"
+            " # KNOWN-FAILURE-OUTPUT: TEXT"
+        ),
+    )
+    assert_equal(
+        error_for("# KNOWN-FAILURE-OUTPUT: x\n"),
+        "# KNOWN-FAILURE-OUTPUT requires # KNOWN-FAILURE: REASON",
     )
     # Other invalid markers are not covered by a known failure either.
     assert_equal(

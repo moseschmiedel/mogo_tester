@@ -381,6 +381,51 @@ def test_known_failure_that_passes_fails_the_run() raises:
     )
 
 
+def test_known_failure_that_fails_differently_fails_the_run() raises:
+    var box = Sandbox()
+    box.add_test("a_crash.mojo", "# KNOWN-FAILURE: see #1\n# FAKE-CRASH\n")
+    box.add_test(
+        "b_pinned_crash.mojo",
+        (
+            "# KNOWN-FAILURE: see #2\n# KNOWN-FAILURE-OUTPUT: Stack dump\n"
+            "# FAKE-CRASH\n"
+        ),
+    )
+    box.add_test(
+        "c_pinned_run.mojo",
+        (
+            "# KNOWN-FAILURE: see #3\n# KNOWN-FAILURE-OUTPUT: unsupported\n"
+            "# RUN: echo unsupported; exit 1\n"
+        ),
+    )
+    box.add_test(
+        "d_other_output.mojo",
+        (
+            "# KNOWN-FAILURE: see #4\n# KNOWN-FAILURE-OUTPUT: unsupported\n"
+            "# RUN: echo segfault; exit 1\n"
+        ),
+    )
+    var r = box.run(["--no-color", box.root + "/t"])
+    assert_equal(r.exit_code, 1)
+    assert_true(
+        "Summary: total=4 passed=0 failed_compile=1 failed_run=1"
+        " known_failures=2 elapsed="
+        in r.stdout
+    )
+    assert_true(
+        "result: FAIL failed differently than the known failure: compiler"
+        " crashed (signal: "
+        in r.stdout
+    )
+    assert_true("result: KNOWN-FAILURE see #2\n" in r.stdout)
+    assert_true("result: KNOWN-FAILURE see #3\n" in r.stdout)
+    assert_true(
+        "result: FAIL failed differently than the known failure: output does"
+        ' not contain "unsupported"\n'
+        in r.stdout
+    )
+
+
 comptime PLATFORM_VARIANTS = """# MOJO_BUILD_ARGS: -D A=1
 # MOJO_BUILD_ARGS[*-apple-darwin*]: --target-accelerator apple-m1
 # MOJO_BUILD_ARGS[*-linux-*]: --target-accelerator sm_80

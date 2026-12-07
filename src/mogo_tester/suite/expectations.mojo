@@ -44,6 +44,9 @@ struct Expectation(Copyable, Movable):
     var known_failure: String
     """`# KNOWN-FAILURE`: why the test is expected to fail; empty when the
     test is not marked."""
+    var known_failure_output: List[String]
+    """`# KNOWN-FAILURE-OUTPUT`: texts that the output of a known failure
+    must each contain."""
 
     def __init__(
         out self,
@@ -58,6 +61,7 @@ struct Expectation(Copyable, Movable):
         self.error = error^
         self.run_signal = run_signal
         self.known_failure = known_failure^
+        self.known_failure_output = List[String]()
 
     def __init__(out self):
         self = Self(EXPECT_RUN, List[String](), "")
@@ -149,6 +153,18 @@ struct Expectation(Copyable, Movable):
             return
         self.known_failure = reason^
 
+    def add_known_failure_output(mut self, rest: String):
+        """Records a `# KNOWN-FAILURE-OUTPUT` marker; rest is the text after
+        the marker."""
+        var text = String(rest.removeprefix(":").strip())
+        if not rest.startswith(":") or text == "":
+            self.error = (
+                "# KNOWN-FAILURE-OUTPUT needs the expected output:"
+                " # KNOWN-FAILURE-OUTPUT: TEXT"
+            )
+            return
+        self.known_failure_output.append(text^)
+
     def set_run_signal(mut self, rest: String):
         """Records a `# RUN-SIGNAL` marker; rest is the text after the marker.
         """
@@ -178,6 +194,14 @@ struct Expectation(Copyable, Movable):
             and self.kind != EXPECT_RUN_FAIL
         ):
             self.error = "# RUN-SIGNAL requires # RUN-FAIL: TEXT"
+        if (
+            self.error == ""
+            and len(self.known_failure_output) > 0
+            and self.known_failure == ""
+        ):
+            self.error = (
+                "# KNOWN-FAILURE-OUTPUT requires # KNOWN-FAILURE: REASON"
+            )
 
 
 def _marker_name(kind: Int) -> String:
@@ -234,6 +258,41 @@ def run_fail_failure(
                 'expected the program output to contain "', text, '"'
             )
             return
+
+
+def known_failure_mismatch(
+    expectation: Expectation,
+    compile: ProcessResult,
+    run: ProcessResult,
+    did_run: Bool,
+    out reason: String,
+):
+    """Checks a failed `# KNOWN-FAILURE` source against the known failure.
+
+    Returns an empty string when the failure is the known one, otherwise how
+    it differs. With `KNOWN-FAILURE-OUTPUT` texts, the compile and run output
+    must contain each text, and any failure that does is the known one.
+    Without them, any failure is the known one except a compiler crash or a
+    timeout.
+    """
+    reason = ""
+    if len(expectation.known_failure_output) > 0:
+        var output = compile.stdout + "\n" + compile.stderr
+        if did_run:
+            output += "\n" + run.stdout + "\n" + run.stderr
+        for text in expectation.known_failure_output:
+            if text not in output:
+                reason = String('output does not contain "', text, '"')
+                return
+        return
+    if (
+        not compile.succeeded()
+        and not compile.launch_failed()
+        and compiler_crashed(compile)
+    ):
+        reason = String("compiler crashed (", compile.error, ")")
+    elif did_run and run.timed_out:
+        reason = String("program ", run.error)
 
 
 def compile_only_failure(

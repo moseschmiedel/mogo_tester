@@ -18,6 +18,7 @@ comptime COMPILE_FAIL_MARKER = "# COMPILE-FAIL"
 comptime RUN_FAIL_MARKER = "# RUN-FAIL"
 comptime RUN_SIGNAL_MARKER = "# RUN-SIGNAL"
 comptime KNOWN_FAILURE_MARKER = "# KNOWN-FAILURE"
+comptime KNOWN_FAILURE_OUTPUT_MARKER = "# KNOWN-FAILURE-OUTPUT"
 
 
 @fieldwise_init
@@ -44,7 +45,7 @@ struct SourceMarkers(Copyable, Movable):
     """Arguments from `# MOJO_BUILD_ARGS:` lines, in source order."""
     var expectation: Expectation
     """`# COMPILE-PASS`, `# COMPILE-FAIL:`, `# RUN-FAIL:`, `# RUN-SIGNAL:`,
-    and `# KNOWN-FAILURE:` lines; run the binary and require success
+    `# KNOWN-FAILURE:`, and `# KNOWN-FAILURE-OUTPUT:` lines; run the binary and require success
     otherwise."""
     var target_build_args: List[TargetBuildArgs]
     """`# MOJO_BUILD_ARGS[PATTERN]:` lines, in source order."""
@@ -167,6 +168,12 @@ def _apply_marker(line: String, mut markers: SourceMarkers):
     if line.startswith(RUN_SIGNAL_MARKER):
         markers.expectation.set_run_signal(
             String(line[byte = RUN_SIGNAL_MARKER.byte_length() :])
+        )
+        return
+    # Checked first: `# KNOWN-FAILURE` is a prefix of this marker.
+    if line.startswith(KNOWN_FAILURE_OUTPUT_MARKER):
+        markers.expectation.add_known_failure_output(
+            String(line[byte = KNOWN_FAILURE_OUTPUT_MARKER.byte_length() :])
         )
         return
     if line.startswith(KNOWN_FAILURE_MARKER):

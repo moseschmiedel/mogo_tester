@@ -3,7 +3,7 @@
 from std.pathlib import Path
 
 from ..process.result import ProcessResult
-from ..suite.expectations import Expectation
+from ..suite.expectations import Expectation, known_failure_mismatch
 
 
 struct FileResult(Copyable, Movable):
@@ -15,9 +15,10 @@ struct FileResult(Copyable, Movable):
     check after a successful build counts as a run failure.
 
     A source with a valid `# KNOWN-FAILURE` marker inverts the final
-    verdict: failing in any way makes it a known failure, which counts as
-    neither passed nor failed, and passing makes it fail as an unexpected
-    pass. An unexpected pass counts as a compile failure for a compile-only
+    verdict: failing as described by `known_failure_mismatch` makes it a
+    known failure, which counts as neither passed nor failed, failing
+    differently keeps the failure, and passing makes it fail as an
+    unexpected pass. An unexpected pass counts as a compile failure for a compile-only
     source and as a run failure otherwise.
     """
 
@@ -74,7 +75,20 @@ struct FileResult(Copyable, Movable):
 
     def known_failure(self) -> Bool:
         """Reports whether a `# KNOWN-FAILURE` source failed as expected."""
+        return self.failed_differently() == "" and self.known_failure_hit()
+
+    def known_failure_hit(self) -> Bool:
+        """Reports whether a `# KNOWN-FAILURE` source failed in any way."""
         return self.expectation.known_failing() and not self.verdict_passed()
+
+    def failed_differently(self, out reason: String):
+        """Returns how a failed `# KNOWN-FAILURE` source differs from the
+        known failure; empty when it matches or the source is not one."""
+        reason = ""
+        if self.known_failure_hit():
+            reason = known_failure_mismatch(
+                self.expectation, self.compile, self.run, self.did_run
+            )
 
     def unexpected_pass(self) -> Bool:
         """Reports whether a `# KNOWN-FAILURE` source passed."""

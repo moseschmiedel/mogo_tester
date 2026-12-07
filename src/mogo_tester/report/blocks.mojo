@@ -20,7 +20,8 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
 
     The status is `PASS`, `FAIL`, or `KNOWN-FAILURE` followed by the
     marker's reason. A `# KNOWN-FAILURE` source that passes is a `FAIL` that
-    asks to remove the marker.
+    asks to remove the marker, and one that fails differently than the known
+    failure is a `FAIL` that says how.
     """
     out.write(colors.header(String("=== ", result.path, " ===")) + "\n")
     var checked = result.expectation.checked()
@@ -68,6 +69,12 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
     var status: String
     if result.known_failure():
         status = colors.skip("KNOWN-FAILURE") + " " + expectation.known_failure
+    elif result.failed_differently() != "":
+        status = (
+            colors.fail("FAIL")
+            + " failed differently than the known failure: "
+            + result.failed_differently()
+        )
     elif result.unexpected_pass():
         status = (
             colors.fail("FAIL")
