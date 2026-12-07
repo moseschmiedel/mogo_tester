@@ -10,6 +10,10 @@ It is intended for Mojo projects that organize executable test files in one or
 more directories, direct `.mojo` file paths, or a mix of both, and want a single
 command that builds and runs each file independently.
 
+The documentation site at <https://moseschmiedel.github.io/mogo_tester/>
+has a tutorial, task guides, and reference pages for options, header markers,
+and output.
+
 ## Requirements
 
 - macOS on Apple silicon or Linux (x86_64 or aarch64)

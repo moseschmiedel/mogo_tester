@@ -12,3 +12,7 @@ output/
 .DS_Store
 .idea/
 .vscode/
+
+# Documentation build (Lantern)
+node_modules/
+.lantern/

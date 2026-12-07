@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Documentation tooling for mogo-tester; see lantern.config.mjs.",
+  "devDependencies": {
+    "lantern-docs": "github:moseschmiedel/lantern#a8e5901"
+  }
+}
