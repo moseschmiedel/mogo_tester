@@ -379,6 +379,52 @@ def test_invalid_compile_expectation_markers() raises:
     )
 
 
+def test_known_failure_marker() raises:
+    var plain = markers_for(
+        "# KNOWN-FAILURE:  needs closures, see #12 \ndef main(): pass\n"
+    )
+    assert_equal(plain.expectation.known_failure, "needs closures, see #12")
+    assert_equal(plain.expectation.error, "")
+    assert_true(plain.expectation.known_failing())
+    assert_equal(plain.expectation.kind, EXPECT_RUN)
+    assert_false(plain.expectation.compile_only())
+    # The marker combines with the other expectation markers.
+    var compile_fail = markers_for(
+        "# COMPILE-FAIL: bad\n# KNOWN-FAILURE: gap\n"
+    )
+    assert_equal(compile_fail.expectation.kind, EXPECT_COMPILE_FAIL)
+    assert_true(compile_fail.expectation.known_failing())
+    var run_fail = markers_for("# KNOWN-FAILURE: gap\n# RUN-FAIL: boom\n")
+    assert_true(run_fail.expectation.run_fail())
+    assert_true(run_fail.expectation.known_failing())
+    # Outside the comment header the marker is ignored.
+    var late = markers_for("def main(): pass\n# KNOWN-FAILURE: late\n")
+    assert_false(late.expectation.known_failing())
+
+
+def test_invalid_known_failure_marker() raises:
+    def error_for(content: String) raises -> String:
+        var markers = markers_for(content)
+        # A header error is never a known failure.
+        assert_false(markers.expectation.known_failing())
+        assert_true(markers.expectation.compile_only())
+        return markers.expectation.error
+
+    var missing = "# KNOWN-FAILURE needs a reason: # KNOWN-FAILURE: REASON"
+    assert_equal(error_for("# KNOWN-FAILURE\n"), missing)
+    assert_equal(error_for("# KNOWN-FAILURE:   \n"), missing)
+    assert_equal(error_for("# KNOWN-FAILURE gap\n"), missing)
+    assert_equal(
+        error_for("# KNOWN-FAILURE: a\n# KNOWN-FAILURE: b\n"),
+        "# KNOWN-FAILURE is present more than once",
+    )
+    # Other invalid markers are not covered by a known failure either.
+    assert_equal(
+        error_for("# KNOWN-FAILURE: gap\n# COMPILE-PASS\n# RUN-FAIL: x\n"),
+        "both # COMPILE-PASS and # RUN-FAIL are present",
+    )
+
+
 def test_run_fail_markers() raises:
     var plain = markers_for(
         "# RUN-FAIL: use after free\n  # RUN-FAIL:  freed twice \n"

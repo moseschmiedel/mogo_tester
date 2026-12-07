@@ -230,6 +230,9 @@ def run_tests(
             var markers = read_markers(path)
             var target_triple = String("")
             if markers.build_args_error != "":
+                # A header error is never a known failure.
+                var expectation = markers.expectation.copy()
+                expectation.known_failure = ""
                 reporter.progress.update(source.label, STAGE_COMPILING)
                 reporter.progress.update(source.label, STAGE_DONE)
                 reporter.on_result(
@@ -238,7 +241,7 @@ def run_tests(
                         source.label,
                         List[String](),
                         ProcessResult.failed(markers.build_args_error),
-                        markers.expectation.copy(),
+                        expectation^,
                     ),
                 )
                 continue

@@ -16,7 +16,12 @@ from .results import FileResult, RunSummary
 
 
 def print_result_block(mut out: Output, result: FileResult, colors: Colors):
-    """Writes the compile command, process output, and PASS/FAIL status."""
+    """Writes the compile command, process output, and final status.
+
+    The status is `PASS`, `FAIL`, or `KNOWN-FAILURE` followed by the
+    marker's reason. A `# KNOWN-FAILURE` source that passes is a `FAIL` that
+    asks to remove the marker.
+    """
     out.write(colors.header(String("=== ", result.path, " ===")) + "\n")
     var checked = result.expectation.checked()
     if checked:
@@ -49,7 +54,7 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
         )
     else:
         out.write("run: " + colors.skip("SKIPPED") + "\n")
-    if checked and (result.check_failure != "" or result.passed()):
+    if checked and (result.check_failure != "" or result.verdict_passed()):
         if result.check_failure == "":
             out.write("check: " + colors.pass_("PASS") + "\n")
         else:
@@ -60,9 +65,18 @@ def print_result_block(mut out: Output, result: FileResult, colors: Colors):
                 + result.check_failure
                 + "\n"
             )
-    var status = colors.pass_("PASS") if result.passed() else colors.fail(
-        "FAIL"
-    )
+    var status: String
+    if result.known_failure():
+        status = colors.skip("KNOWN-FAILURE") + " " + expectation.known_failure
+    elif result.unexpected_pass():
+        status = (
+            colors.fail("FAIL")
+            + " passed despite # KNOWN-FAILURE; remove the marker"
+        )
+    elif result.passed():
+        status = colors.pass_("PASS")
+    else:
+        status = colors.fail("FAIL")
     out.write(colors.label("result:") + " " + status + "\n\n")
 
 
@@ -177,6 +191,8 @@ def print_summary(mut out: Output, summary: RunSummary, colors: Colors):
             summary.failed_compile,
             " failed_run=",
             summary.failed_run,
+            " known_failures=",
+            summary.known_failures,
             " elapsed=",
             format_duration(summary.elapsed_ns),
             " skipped=",

@@ -41,6 +41,9 @@ struct Expectation(Copyable, Movable):
     var run_signal: Int
     """`# RUN-SIGNAL`: a signal number, `RUN_SIGNAL_ANY`, or
     `RUN_SIGNAL_NONE`."""
+    var known_failure: String
+    """`# KNOWN-FAILURE`: why the test is expected to fail; empty when the
+    test is not marked."""
 
     def __init__(
         out self,
@@ -48,11 +51,13 @@ struct Expectation(Copyable, Movable):
         var diagnostics: List[String],
         var error: String,
         run_signal: Int = RUN_SIGNAL_NONE,
+        var known_failure: String = "",
     ):
         self.kind = kind
         self.diagnostics = diagnostics^
         self.error = error^
         self.run_signal = run_signal
+        self.known_failure = known_failure^
 
     def __init__(out self):
         self = Self(EXPECT_RUN, List[String](), "")
@@ -72,6 +77,15 @@ struct Expectation(Copyable, Movable):
     def run_fail(self) -> Bool:
         """Reports whether the binary is run and must terminate abnormally."""
         return self.kind == EXPECT_RUN_FAIL and self.error == ""
+
+    def known_failing(self) -> Bool:
+        """Reports whether a valid `# KNOWN-FAILURE` marker turns a failing
+        verdict into a known failure.
+
+        Invalid markers are header errors, which a known failure never
+        covers.
+        """
+        return self.known_failure != "" and self.error == ""
 
     def checked(self) -> Bool:
         """Reports whether passing takes more than a successful run."""
@@ -120,6 +134,20 @@ struct Expectation(Copyable, Movable):
             )
             return
         self.diagnostics.append(text^)
+
+    def set_known_failure(mut self, rest: String):
+        """Records a `# KNOWN-FAILURE` marker; rest is the text after the
+        marker."""
+        var reason = String(rest.removeprefix(":").strip())
+        if not rest.startswith(":") or reason == "":
+            self.error = (
+                "# KNOWN-FAILURE needs a reason: # KNOWN-FAILURE: REASON"
+            )
+            return
+        if self.known_failure != "":
+            self.error = "# KNOWN-FAILURE is present more than once"
+            return
+        self.known_failure = reason^
 
     def set_run_signal(mut self, rest: String):
         """Records a `# RUN-SIGNAL` marker; rest is the text after the marker.

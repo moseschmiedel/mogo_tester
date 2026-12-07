@@ -122,7 +122,8 @@ def test_reports_pass_compile_failure_and_run_failure() raises:
     var r = box.run(["--no-color", box.root + "/t"])
     assert_equal(r.exit_code, 1)
     assert_true(
-        "Summary: total=3 passed=1 failed_compile=1 failed_run=1 elapsed="
+        "Summary: total=3 passed=1 failed_compile=1 failed_run=1"
+        " known_failures=0 elapsed="
         in r.stdout
     )
     assert_true(
@@ -287,6 +288,97 @@ def test_run_fail_tests_with_executable_tests() raises:
     var log = box.log()
     assert_equal(log.count("--emit object"), 1)
     assert_equal(log.count("build "), 12)
+
+
+def test_known_failures_do_not_fail_the_run() raises:
+    var box = Sandbox()
+    box.add_test("a_run.mojo", "# RUN: echo ran\n")
+    box.add_test(
+        "b_exec.mojo",
+        "# KNOWN-FAILURE: see #1\n# RUN: echo broken\n# RUN: exit 2\n",
+    )
+    box.add_test(
+        "c_compile_pass.mojo",
+        "# COMPILE-PASS\n# KNOWN-FAILURE: see #2\n# FAKE-ERROR: oops\n",
+    )
+    box.add_test(
+        "d_compile_fail.mojo",
+        "# COMPILE-FAIL: bad type\n# KNOWN-FAILURE: see #3\n",
+    )
+    box.add_test(
+        "e_run_fail.mojo", "# RUN-FAIL: boom\n# KNOWN-FAILURE: see #4\n"
+    )
+    box.add_test("f_excluded.mojo", "# KNOWN-FAILURE: see #5\n")
+    var r = box.run(["--no-color", "--exclude", "f_*.mojo", box.root + "/t"])
+    assert_equal(r.exit_code, 0)
+    assert_true(
+        "Summary: total=5 passed=1 failed_compile=0 failed_run=0"
+        " known_failures=4 elapsed="
+        in r.stdout
+    )
+    assert_true("skipped=1\n" in r.stdout)
+    # The step labels and checks keep the underlying failure visible.
+    assert_true(
+        "run: FAIL exit=2 duration=" in r.stdout
+        and "run output:\nbroken\nresult: KNOWN-FAILURE see #1\n" in r.stdout
+    )
+    assert_true(
+        "check: FAIL expected compilation to succeed\nresult: KNOWN-FAILURE"
+        " see #2\n"
+        in r.stdout
+    )
+    assert_true("compile: XPASS exit=0 " in r.stdout)
+    assert_true(
+        "check: FAIL expected a compiler error, but compilation succeeded\n"
+        "result: KNOWN-FAILURE see #3\n"
+        in r.stdout
+    )
+    assert_true("run: XPASS exit=0 " in r.stdout)
+    assert_true(
+        "check: FAIL expected the program to fail, but it exited with status"
+        " 0\nresult: KNOWN-FAILURE see #4\n"
+        in r.stdout
+    )
+    assert_false("application failed" in r.stderr)
+
+
+def test_known_failure_that_passes_fails_the_run() raises:
+    var box = Sandbox()
+    box.add_test("a_exec.mojo", "# KNOWN-FAILURE: see #1\n# RUN: echo ok\n")
+    box.add_test(
+        "b_compile_fail.mojo",
+        (
+            "# COMPILE-FAIL: bad type\n# KNOWN-FAILURE: see #2\n"
+            "# FAKE-ERROR: bad type\n"
+        ),
+    )
+    box.add_test("c_bare.mojo", "# KNOWN-FAILURE\n# RUN: exit 1\n")
+    var r = box.run(["--no-color", box.root + "/t"])
+    assert_equal(r.exit_code, 1)
+    assert_true(
+        "Summary: total=3 passed=0 failed_compile=2 failed_run=1"
+        " known_failures=0 elapsed="
+        in r.stdout
+    )
+    assert_true(
+        "run output:\nok\nresult: FAIL passed despite # KNOWN-FAILURE; remove"
+        " the marker\n"
+        in r.stdout
+    )
+    assert_true(
+        "check: PASS\nresult: FAIL passed despite # KNOWN-FAILURE; remove the"
+        " marker\n"
+        in r.stdout
+    )
+    # A marker without a reason is a header error, not a known failure.
+    assert_true(
+        "check: FAIL invalid marker: # KNOWN-FAILURE needs a reason: #"
+        " KNOWN-FAILURE: REASON\nresult: FAIL\n"
+        in r.stdout
+    )
+    assert_true(
+        "test run failed: 2 compile failure(s), 1 run failure(s)" in r.stderr
+    )
 
 
 comptime PLATFORM_VARIANTS = """# MOJO_BUILD_ARGS: -D A=1
@@ -670,7 +762,8 @@ def test_exclude_skips_files_and_warns_on_unmatched() raises:
     assert_true("SKIP " + box.root + "/t/b_broken.mojo\n" in r.stdout)
     assert_true("SKIP " + box.root + "/t/c_broken.mojo\n" in r.stdout)
     assert_true(
-        "Summary: total=1 passed=1 failed_compile=0 failed_run=0 elapsed="
+        "Summary: total=1 passed=1 failed_compile=0 failed_run=0"
+        " known_failures=0 elapsed="
         in r.stdout
     )
     assert_true(" skipped=2\n" in r.stdout)

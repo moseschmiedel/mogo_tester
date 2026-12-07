@@ -15,6 +15,8 @@ from mogo_tester.report.progress import (
 from mogo_tester.report.results import FileResult, RunSummary
 from mogo_tester.suite.expectations import (
     EXPECT_COMPILE_FAIL,
+    EXPECT_COMPILE_PASS,
+    EXPECT_RUN,
     EXPECT_RUN_FAIL,
     Expectation,
 )
@@ -317,6 +319,150 @@ def test_expected_failure_status_colors() raises:
     )
 
 
+def known(kind: Int, var diagnostics: List[String] = []) -> Expectation:
+    return Expectation(kind, diagnostics^, "", known_failure="see #34")
+
+
+def test_known_failure_of_each_kind() raises:
+    var summary = RunSummary()
+    # An executable test that fails to run.
+    var executable = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "t/a.mojo"],
+        result("", "", False, 0, ""),
+        result("boom\n", "", True, 2, "exit status 2"),
+        True,
+        "out",
+        known(EXPECT_RUN),
+    )
+    # A compile-pass test that does not compile.
+    var compile_pass = FileResult(
+        "t/b.mojo",
+        ["mojo"],
+        result("", "error: x\n", False, 1, "exit status 1"),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        known(EXPECT_COMPILE_PASS),
+        "expected compilation to succeed",
+    )
+    # A compile-fail test that compiles.
+    var compile_fail = FileResult(
+        "t/c.mojo",
+        ["mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        known(EXPECT_COMPILE_FAIL, ["bad"]),
+        "expected a compiler error, but compilation succeeded",
+    )
+    # A run-fail test that exits with status 0.
+    var run_fail = FileResult(
+        "t/d.mojo",
+        ["mojo"],
+        result("", "", False, 0, ""),
+        result("", "", True, 0, ""),
+        True,
+        "out",
+        known(EXPECT_RUN_FAIL, ["boom"]),
+        "expected the program to fail, but it exited with status 0",
+    )
+    var files = [executable^, compile_pass^, compile_fail^, run_fail^]
+    for file in files:
+        assert_true(file.known_failure())
+        assert_false(file.passed())
+        assert_false(file.compile_failed())
+        assert_false(file.run_failed())
+        assert_false(file.unexpected_pass())
+        summary.add(file)
+    assert_equal(summary.total, 4)
+    assert_equal(summary.known_failures, 4)
+    assert_equal(summary.passed, 0)
+    assert_false(summary.failed())
+
+
+def test_result_block_for_known_failure() raises:
+    var file = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "--emit", "object", "t/a.mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        known(EXPECT_COMPILE_FAIL, ["bad"]),
+        "expected a compiler error, but compilation succeeded",
+    )
+    var out = Output(capture=True)
+    print_result_block(out, file, Colors(False))
+    # The step labels and the check keep the underlying failure visible.
+    assert_equal(
+        out.buffer,
+        "=== t/a.mojo ===\n"
+        + 'expect: COMPILE-FAIL "bad"\n'
+        + "compile command: mojo build --emit object t/a.mojo\n"
+        + "compile: XPASS exit=0 duration=1.5ms\n"
+        + "compile stdout:\n"
+        + "compile stderr:\n"
+        + "run: SKIPPED\n"
+        + "check: FAIL expected a compiler error, but compilation succeeded\n"
+        + "result: KNOWN-FAILURE see #34\n\n",
+    )
+    out = Output(capture=True)
+    print_result_block(out, file, Colors(True))
+    assert_true(
+        "\x1b[1mresult:\x1b[0m \x1b[33mKNOWN-FAILURE\x1b[0m see #34\n"
+        in out.buffer
+    )
+
+
+def test_unexpected_pass_of_known_failure() raises:
+    var executable = FileResult(
+        "t/a.mojo",
+        ["mojo", "build", "t/a.mojo"],
+        result("", "", False, 0, ""),
+        result("ok\n", "", True, 0, ""),
+        True,
+        "out",
+        known(EXPECT_RUN),
+    )
+    assert_true(executable.unexpected_pass())
+    assert_false(executable.known_failure())
+    assert_false(executable.passed())
+    assert_true(executable.run_failed())
+    assert_false(executable.compile_failed())
+    var out = Output(capture=True)
+    print_result_block(out, executable, Colors(False))
+    assert_true(
+        out.buffer.endswith(
+            "run output:\nok\nresult: FAIL passed despite # KNOWN-FAILURE;"
+            " remove the marker\n\n"
+        )
+    )
+    # A compile-only test that passes counts as a compile failure.
+    var compile_pass = FileResult(
+        "t/b.mojo",
+        ["mojo"],
+        result("", "", False, 0, ""),
+        ProcessResult.empty(),
+        False,
+        "out.o",
+        known(EXPECT_COMPILE_PASS),
+    )
+    out = Output(capture=True)
+    print_result_block(out, compile_pass, Colors(False))
+    assert_true(
+        "check: PASS\nresult: FAIL passed despite # KNOWN-FAILURE" in out.buffer
+    )
+    var summary = RunSummary()
+    summary.add(executable)
+    summary.add(compile_pass)
+    assert_equal(summary.failed_run, 1)
+    assert_equal(summary.failed_compile, 1)
+    assert_equal(summary.known_failures, 0)
+    assert_true(summary.failed())
+
+
 def test_summary_counts() raises:
     var summary = RunSummary()
     summary.total = 3
@@ -325,13 +471,14 @@ def test_summary_counts() raises:
     summary.failed_run = 1
     summary.elapsed_ns = 1_230_000_000
     summary.skipped = 2
+    summary.known_failures = 4
     var out = Output(capture=True)
     print_summary(out, summary, Colors(False))
     assert_equal(
         out.buffer,
         (
             "Summary: total=3 passed=1 failed_compile=1 failed_run=1"
-            " elapsed=1.23s skipped=2\n"
+            " known_failures=4 elapsed=1.23s skipped=2\n"
         ),
     )
     assert_true(summary.failed())
