@@ -14,9 +14,9 @@ struct Platform(Equatable, ImplicitlyCopyable, Writable):
     var _value: Int
 
     comptime AARCH64_APPLE_MACOSX = Self(0)
-    """macOS on Apple silicon."""
+    """Apple silicon macOS."""
     comptime X86_64_APPLE_MACOSX = Self(1)
-    """macOS on Intel."""
+    """Intel macOS."""
     comptime X86_64_UNKNOWN_LINUX_GNU = Self(2)
     """Linux on x86-64."""
     comptime AARCH64_UNKNOWN_LINUX_GNU = Self(3)
