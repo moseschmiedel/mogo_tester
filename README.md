@@ -195,20 +195,24 @@ Each file gets a result block containing:
 - Run status, exit code, duration, and output when compilation succeeded.
 - For compile-only and run-fail tests, the expectation and a `check:` line
   with the reason a check failed.
-- A final per-file `PASS` or `FAIL`.
+- A final per-file `PASS`, `FAIL`, or, for a
+  [known failure](#known-failure-tests), `KNOWN-FAILURE` with its reason.
 
 The final line is a machine-readable summary:
 
 ```text
-Summary: total=3 passed=2 failed_compile=1 failed_run=0 elapsed=1.23s skipped=0
+Summary: total=3 passed=2 failed_compile=1 failed_run=0 known_failures=0 elapsed=1.23s skipped=0
 ```
 
+`known_failures` counts `# KNOWN-FAILURE` files that failed; they are
+included in `total` but not in `passed`, `failed_compile`, or `failed_run`.
 `skipped` counts files excluded with `--exclude`; they are not included in
 `total`.
 
 The process exits with status `0` only when all discovered files compile and
 run successfully and all compile-only and run-fail tests meet their
-expectation. Compile failures, run failures, and failed checks produce a
+expectation. Known failures do not affect the exit status. Compile failures,
+run failures, failed checks, and known-failure files that pass produce a
 non-zero exit status. A failed compile-only check counts toward
 `failed_compile`; a run-fail test counts toward `failed_compile` when it does
 not build and toward `failed_run` otherwise.
@@ -332,6 +336,48 @@ how the program terminates and what it prints.
 A file that combines `RUN-FAIL` with `COMPILE-PASS` or `COMPILE-FAIL`, uses
 `# RUN-FAIL` without text, or uses `# RUN-SIGNAL` without `RUN-FAIL` or with
 an unknown signal name fails without running.
+
+## Known-Failure Tests
+
+A test that documents behavior the project does not support yet can stay in
+the suite without failing the run. Mark it with a reason in the comment
+header, typically a link to the issue that tracks the gap:
+
+```mojo
+# KNOWN-FAILURE: closures cannot capture by reference yet, see #57
+def main() raises:
+    ...
+```
+
+The file is built and run as before. When its normal verdict is a failure,
+the result block ends with `result: KNOWN-FAILURE` and the reason, and the
+summary counts it in `known_failures` instead of `failed_compile` or
+`failed_run`, so the run can still exit with status `0`. The compile and run
+status lines and the `check:` line are unchanged and show how the test
+failed:
+
+```text
+run: FAIL exit=2 duration=12.3ms
+run output:
+not supported
+result: KNOWN-FAILURE closures cannot capture by reference yet, see #57
+```
+
+Any failure of the normal verdict counts as the known failure, including a
+failure in a different way than before, such as a compiler crash or a
+timeout. Check the block of a known failure when its cause matters.
+
+When a marked test passes, the result is `FAIL` with
+`passed despite # KNOWN-FAILURE; remove the marker`, and the run exits with
+a non-zero status. It counts toward `failed_compile` for a compile-only test
+and toward `failed_run` otherwise. Remove the marker once the gap is fixed,
+so the test becomes an ordinary regression test.
+
+The marker combines with `COMPILE-PASS`, `COMPILE-FAIL`, and `RUN-FAIL`, and
+marked files are discovered and excluded like other test files. A
+`# KNOWN-FAILURE` without a reason, or a second `# KNOWN-FAILURE` line, is a
+header error: the file fails without running and is not a known failure.
+Other header errors in a marked file fail it the same way.
 
 ## Module Precompilation
 

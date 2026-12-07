@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `# KNOWN-FAILURE: REASON` comment-header markers keep a test that documents
+  unsupported behavior in the run without failing it. A marked test that
+  fails in any way prints `result: KNOWN-FAILURE` with the reason and counts
+  in a new `known_failures=` summary field instead of `failed_compile` or
+  `failed_run`. A marked test that passes fails with a message to remove the
+  marker. The marker works with executable, `COMPILE-PASS`, `COMPILE-FAIL`,
+  and `RUN-FAIL` tests; a marker without a reason is a header error.
+
+### Changed
+
+- The summary line adds `known_failures=` after `failed_run=`.
+
 ## [3.4.0] - 2026-12-03
 
 ### Changed
