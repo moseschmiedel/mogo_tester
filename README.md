@@ -388,6 +388,15 @@ a non-zero status. It counts toward `failed_compile` for a compile-only test
 and toward `failed_run` otherwise. Remove the marker once the gap is fixed,
 so the test becomes an ordinary regression test.
 
+The marker applies to the whole file, not to single test functions:
+`mogo-tester` sees only the program's exit status and output. In a file with
+several `TestSuite` tests, any failing test makes the file a known failure, so
+a test that regresses next to the known gap goes unnoticed, even with
+`# KNOWN-FAILURE-OUTPUT`, because the pinned text still appears. The marker
+also asks for removal only once every test in the file passes. Move the
+known-failing tests into a file of their own, one gap per file, and mark only
+that file.
+
 The marker combines with `COMPILE-PASS`, `COMPILE-FAIL`, and `RUN-FAIL`, and
 marked files are discovered and excluded like other test files. A
 `# KNOWN-FAILURE` without a reason, a second `# KNOWN-FAILURE` line, or a
