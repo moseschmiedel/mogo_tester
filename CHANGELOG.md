@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
   and a reference for options, markers, and output. Its example test files
   under `docs/examples/` run on every docs build (`pixi run docs-build`).
 
+### Changed
+
+- `README.md` is reduced to an overview and installation and links to the
+  documentation site for usage details.
+
 ## [3.4.0] - 2026-12-03
 
 ### Changed
