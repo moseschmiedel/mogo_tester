@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-08
+
 ### Added
 
 - `# KNOWN-FAILURE: REASON` comment-header markers keep a test that documents
