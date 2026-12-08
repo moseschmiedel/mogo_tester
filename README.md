@@ -195,20 +195,24 @@ Each file gets a result block containing:
 - Run status, exit code, duration, and output when compilation succeeded.
 - For compile-only and run-fail tests, the expectation and a `check:` line
   with the reason a check failed.
-- A final per-file `PASS` or `FAIL`.
+- A final per-file `PASS`, `FAIL`, or, for a
+  [known failure](#known-failure-tests), `KNOWN-FAILURE` with its reason.
 
 The final line is a machine-readable summary:
 
 ```text
-Summary: total=3 passed=2 failed_compile=1 failed_run=0 elapsed=1.23s skipped=0
+Summary: total=3 passed=2 failed_compile=1 failed_run=0 known_failures=0 elapsed=1.23s skipped=0
 ```
 
+`known_failures` counts `# KNOWN-FAILURE` files that failed; they are
+included in `total` but not in `passed`, `failed_compile`, or `failed_run`.
 `skipped` counts files excluded with `--exclude`; they are not included in
 `total`.
 
 The process exits with status `0` only when all discovered files compile and
 run successfully and all compile-only and run-fail tests meet their
-expectation. Compile failures, run failures, and failed checks produce a
+expectation. Known failures do not affect the exit status. Compile failures,
+run failures, failed checks, and known-failure files that pass produce a
 non-zero exit status. A failed compile-only check counts toward
 `failed_compile`; a run-fail test counts toward `failed_compile` when it does
 not build and toward `failed_run` otherwise.
@@ -332,6 +336,73 @@ how the program terminates and what it prints.
 A file that combines `RUN-FAIL` with `COMPILE-PASS` or `COMPILE-FAIL`, uses
 `# RUN-FAIL` without text, or uses `# RUN-SIGNAL` without `RUN-FAIL` or with
 an unknown signal name fails without running.
+
+## Known-Failure Tests
+
+A test that documents behavior the project does not support yet can stay in
+the suite without failing the run. Mark it with a reason in the comment
+header, typically a link to the issue that tracks the gap:
+
+```mojo
+# KNOWN-FAILURE: closures cannot capture by reference yet, see #57
+def main() raises:
+    ...
+```
+
+The file is built and run as before. When its normal verdict is a failure,
+the result block ends with `result: KNOWN-FAILURE` and the reason, and the
+summary counts it in `known_failures` instead of `failed_compile` or
+`failed_run`, so the run can still exit with status `0`. The compile and run
+status lines and the `check:` line are unchanged and show how the test
+failed:
+
+```text
+run: FAIL exit=2 duration=12.3ms
+run output:
+not supported
+result: KNOWN-FAILURE closures cannot capture by reference yet, see #57
+```
+
+Without further markers, any failure of the normal verdict counts as the
+known failure, except a compiler crash or a run killed by
+`--run-fail-timeout`. Those fail with `failed differently than the known
+failure` and the cause. Launch failures and failed effective-target queries
+always fail the test, even with `# KNOWN-FAILURE-OUTPUT`.
+
+To pin the known failure to its cause, add `# KNOWN-FAILURE-OUTPUT: TEXT`:
+
+```mojo
+# KNOWN-FAILURE: closures cannot capture by reference yet, see #57
+# KNOWN-FAILURE-OUTPUT: cannot capture
+```
+
+The text is matched literally against the compile output and, when the
+program ran, its output. Repeat the marker to require several texts. With
+the marker, the output must contain every text. This can match a compiler
+crash or a timeout. If a text is missing, the test fails with
+`failed differently than the known failure: output does not contain "TEXT"`.
+
+When a marked test passes, the result is `FAIL` with
+`passed despite # KNOWN-FAILURE; remove the marker`, and the run exits with
+a non-zero status. It counts toward `failed_compile` for a compile-only test
+and toward `failed_run` otherwise. Remove the marker once the gap is fixed,
+so the test becomes an ordinary regression test.
+
+The marker applies to the whole file, not to single test functions:
+`mogo-tester` sees only the program's exit status and output. In a file with
+several `TestSuite` tests, any failing test makes the file a known failure, so
+a test that regresses next to the known gap goes unnoticed, even with
+`# KNOWN-FAILURE-OUTPUT`, because the pinned text still appears. The marker
+also asks for removal only once every test in the file passes. Move the
+known-failing tests into a file of their own, one gap per file, and mark only
+that file.
+
+The marker combines with `COMPILE-PASS`, `COMPILE-FAIL`, and `RUN-FAIL`, and
+marked files are discovered and excluded like other test files. A
+`# KNOWN-FAILURE` without a reason, a second `# KNOWN-FAILURE` line, or a
+`# KNOWN-FAILURE-OUTPUT` without text or without `# KNOWN-FAILURE` is a
+header error: the file fails without running and is not a known failure.
+Other header errors in a marked file fail it the same way.
 
 ## Module Precompilation
 

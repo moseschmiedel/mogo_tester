@@ -141,4 +141,11 @@ gh release view TAG --repo moseschmiedel/mogo_tester
   (`CommandOptions.core_dumps`, `timeout_ns`), and passes only on abnormal
   termination with every TEXT in its output. Invalid marker combinations are
   compiled only, so they fail without running.
+- `# KNOWN-FAILURE: REASON` inverts only the final verdict
+  (`FileResult.verdict_passed`): a failure becomes a known failure, counted
+  in `RunSummary.known_failures`, and a pass fails as an unexpected pass.
+  `suite.expectations.known_failure_mismatch` rejects compiler crashes and
+  timeouts, or, with `# KNOWN-FAILURE-OUTPUT: TEXT`, output missing a TEXT.
+  Step labels and `check:` lines are unchanged. Header errors are never
+  known failures.
 - Diagnostics go through `std.logger` on stderr (`app.logger()`).
