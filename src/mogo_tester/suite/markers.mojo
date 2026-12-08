@@ -45,8 +45,8 @@ struct SourceMarkers(Copyable, Movable):
     """Arguments from `# MOJO_BUILD_ARGS:` lines, in source order."""
     var expectation: Expectation
     """`# COMPILE-PASS`, `# COMPILE-FAIL:`, `# RUN-FAIL:`, `# RUN-SIGNAL:`,
-    `# KNOWN-FAILURE:`, and `# KNOWN-FAILURE-OUTPUT:` lines; run the binary and require success
-    otherwise."""
+    `# KNOWN-FAILURE:`, and `# KNOWN-FAILURE-OUTPUT:` lines. By default, the
+    runner builds the binary and requires it to exit successfully."""
     var target_build_args: List[TargetBuildArgs]
     """`# MOJO_BUILD_ARGS[PATTERN]:` lines, in source order."""
     var build_args_error: String

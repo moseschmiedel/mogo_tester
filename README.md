@@ -365,8 +365,9 @@ result: KNOWN-FAILURE closures cannot capture by reference yet, see #57
 
 Without further markers, any failure of the normal verdict counts as the
 known failure, except a compiler crash or a run killed by
-`--run-fail-timeout`. Those rarely document a gap, so they fail with
-`failed differently than the known failure` and the cause.
+`--run-fail-timeout`. Those fail with `failed differently than the known
+failure` and the cause. Launch failures and failed effective-target queries
+always fail the test, even with `# KNOWN-FAILURE-OUTPUT`.
 
 To pin the known failure to its cause, add `# KNOWN-FAILURE-OUTPUT: TEXT`:
 
@@ -377,10 +378,9 @@ To pin the known failure to its cause, add `# KNOWN-FAILURE-OUTPUT: TEXT`:
 
 The text is matched literally against the compile output and, when the
 program ran, its output. Repeat the marker to require several texts. With
-the marker, a failure is known only when every text appears, and then any
-failure counts, including a compiler crash or a timeout. A failure without
-the text fails with `failed differently than the known failure: output does
-not contain "TEXT"`.
+the marker, the output must contain every text. This can match a compiler
+crash or a timeout. If a text is missing, the test fails with
+`failed differently than the known failure: output does not contain "TEXT"`.
 
 When a marked test passes, the result is `FAIL` with
 `passed despite # KNOWN-FAILURE; remove the marker`, and the run exits with

@@ -463,6 +463,25 @@ def test_unexpected_pass_of_known_failure() raises:
     assert_true(summary.failed())
 
 
+def test_known_failure_cannot_mask_launch_failure_with_matching_output() raises:
+    var file = FileResult(
+        "t/a.mojo",
+        ["mojo"],
+        result("unsupported", "", False, 0, ""),
+        ProcessResult.failed("permission denied"),
+        True,
+        "out",
+        known(EXPECT_RUN),
+    )
+    file.expectation.known_failure_output = ["unsupported"]
+    assert_false(file.known_failure())
+    assert_true(file.run_failed())
+    assert_equal(
+        file.failed_differently(),
+        "could not launch the program (permission denied)",
+    )
+
+
 def test_known_failure_that_fails_differently() raises:
     # Without KNOWN-FAILURE-OUTPUT, a compiler crash is not the known failure.
     var crash = FileResult(

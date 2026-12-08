@@ -270,12 +270,17 @@ def known_failure_mismatch(
     """Checks a failed `# KNOWN-FAILURE` source against the known failure.
 
     Returns an empty string when the failure is the known one, otherwise how
-    it differs. With `KNOWN-FAILURE-OUTPUT` texts, the compile and run output
-    must contain each text, and any failure that does is the known one.
-    Without them, any failure is the known one except a compiler crash or a
-    timeout.
+    it differs. Launch failures always fail the check. With
+    `KNOWN-FAILURE-OUTPUT` texts, the compile and run output must contain
+    each text. Without them, compiler crashes and timeouts fail the check.
     """
     reason = ""
+    if compile.launch_failed():
+        reason = String("could not launch the compiler (", compile.error, ")")
+        return
+    if did_run and run.launch_failed():
+        reason = String("could not launch the program (", run.error, ")")
+        return
     if len(expectation.known_failure_output) > 0:
         var output = compile.stdout + "\n" + compile.stderr
         if did_run:
@@ -285,11 +290,7 @@ def known_failure_mismatch(
                 reason = String('output does not contain "', text, '"')
                 return
         return
-    if (
-        not compile.succeeded()
-        and not compile.launch_failed()
-        and compiler_crashed(compile)
-    ):
+    if not compile.succeeded() and compiler_crashed(compile):
         reason = String("compiler crashed (", compile.error, ")")
     elif did_run and run.timed_out:
         reason = String("program ", run.error)

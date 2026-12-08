@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
   A compiler crash or a `--run-fail-timeout` kill is not a known failure
   unless `# KNOWN-FAILURE-OUTPUT: TEXT` markers are given; with them, a
   failure is known only when its output contains every TEXT.
+  Launch failures and failed effective-target queries always fail the test.
 
 ### Changed
 

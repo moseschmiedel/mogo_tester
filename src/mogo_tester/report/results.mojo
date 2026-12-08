@@ -18,8 +18,8 @@ struct FileResult(Copyable, Movable):
     verdict: failing as described by `known_failure_mismatch` makes it a
     known failure, which counts as neither passed nor failed, failing
     differently keeps the failure, and passing makes it fail as an
-    unexpected pass. An unexpected pass counts as a compile failure for a compile-only
-    source and as a run failure otherwise.
+    unexpected pass. An unexpected pass counts as a compile failure for a
+    compile-only source and as a run failure otherwise.
     """
 
     var path: Path

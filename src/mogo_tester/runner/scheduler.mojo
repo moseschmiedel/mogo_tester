@@ -119,8 +119,10 @@ def _failed_before_compile(
     """Returns the result for a source that failed before `mojo build` ran.
 
     `compile.error` names the cause, and is also the check failure of a
-    compile-only or run-fail source.
+    compile-only or run-fail source. Setup failures bypass known-failure
+    markers.
     """
+    expectation.known_failure = ""
     var check_failure = String("")
     if expectation.compile_only() or expectation.run_fail():
         check_failure = compile.error
@@ -230,9 +232,6 @@ def run_tests(
             var markers = read_markers(path)
             var target_triple = String("")
             if markers.build_args_error != "":
-                # A header error is never a known failure.
-                var expectation = markers.expectation.copy()
-                expectation.known_failure = ""
                 reporter.progress.update(source.label, STAGE_COMPILING)
                 reporter.progress.update(source.label, STAGE_DONE)
                 reporter.on_result(
@@ -241,7 +240,7 @@ def run_tests(
                         source.label,
                         List[String](),
                         ProcessResult.failed(markers.build_args_error),
-                        expectation^,
+                        markers.expectation.copy(),
                     ),
                 )
                 continue

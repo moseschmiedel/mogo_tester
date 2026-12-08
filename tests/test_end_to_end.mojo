@@ -381,6 +381,27 @@ def test_known_failure_that_passes_fails_the_run() raises:
     )
 
 
+def test_known_failure_cannot_mask_compiler_launch_failure() raises:
+    var box = Sandbox()
+    box.add_test("a.mojo", "# KNOWN-FAILURE: gap\n")
+    write_file(box.root + "/fake/mojo", "#!" + box.root + "/missing-shell\n")
+    var r = box.run(["--no-color", box.root + "/t"])
+    assert_equal(r.exit_code, 1, r.stdout + r.stderr)
+    assert_true(
+        "failed_compile=1 failed_run=0 known_failures=0" in r.stdout, r.stdout
+    )
+    assert_true("could not launch the compiler (" in r.stdout)
+
+
+def test_known_failure_cannot_mask_program_launch_failure() raises:
+    var box = Sandbox()
+    box.add_test("a.mojo", "# KNOWN-FAILURE: gap\n# FAKE-NOEXEC\n")
+    var r = box.run(["--no-color", box.root + "/t"])
+    assert_equal(r.exit_code, 1, r.stdout)
+    assert_true("failed_compile=0 failed_run=1 known_failures=0" in r.stdout)
+    assert_true("could not launch the program (" in r.stdout)
+
+
 def test_known_failure_that_fails_differently_fails_the_run() raises:
     var box = Sandbox()
     box.add_test("a_crash.mojo", "# KNOWN-FAILURE: see #1\n# FAKE-CRASH\n")
@@ -497,8 +518,15 @@ def test_suite_wide_target_triple_selects_target_build_args() raises:
 
 def test_target_build_args_fail_when_target_is_unknown() raises:
     var box = Sandbox()
-    box.add_test("a.mojo", PLATFORM_VARIANTS + "# RUN: true\n")
-    box.add_test("b.mojo", PLATFORM_VARIANTS + "# COMPILE-PASS\n")
+    box.add_test(
+        "a.mojo", PLATFORM_VARIANTS + "# KNOWN-FAILURE: gap\n# RUN: true\n"
+    )
+    box.add_test(
+        "b.mojo",
+        PLATFORM_VARIANTS
+        + "# COMPILE-PASS\n# KNOWN-FAILURE: gap\n"
+        "# KNOWN-FAILURE-OUTPUT: unknown target triple\n",
+    )
     box.add_test("c.mojo", "# MOJO_BUILD_ARGS[]: -g\n# RUN: true\n")
     box.add_test("d.mojo", "# MOJO_BUILD_ARGS[*-linux-*: -g\n# RUN-FAIL: x\n")
     var r = box.run(
@@ -511,7 +539,9 @@ def test_target_build_args_fail_when_target_is_unknown() raises:
     )
     assert_equal(r.exit_code, 1)
     assert_true(
-        "Summary: total=4 passed=0 failed_compile=4 failed_run=0" in r.stdout
+        "Summary: total=4 passed=0 failed_compile=4 failed_run=0"
+        " known_failures=0"
+        in r.stdout
     )
     assert_true(
         "compile command: mojo build --print-effective-target --target-triple"
