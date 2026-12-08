@@ -111,7 +111,7 @@ jobs:
           git tag > tags.txt
           pixi run -e docs node --input-type=module -e '
             import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-            import { buildManifest, redirectPage } from "lantern-docs/lib/versions.mjs";
+            const { buildManifest, redirectPage } = await import(process.env.CONDA_PREFIX + "/lib/lantern-docs/lib/versions.mjs");
             import config from "./lantern.config.mjs";
             const built = readdirSync("_site");
             const tags = readFileSync("tags.txt", "utf8").split("\n").filter(Boolean);

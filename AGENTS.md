@@ -45,9 +45,9 @@ on `PATH`; set `MOGO_TESTER_BIN` to test a different binary.
 
 - Document user-facing CLI behavior in the site pages under `docs/src/`.
   `README.md` keeps only an overview, installation, and a link to the site.
-- [Lantern](https://github.com/moseschmiedel/lantern) builds the site,
-  pinned in `package.json`. Settings live in `lantern.config.mjs`; pages use
-  YAML front matter. Example test files under `docs/examples/` must pass,
+- [Lantern](https://github.com/moseschmiedel/lantern) builds the site; the
+  `docs` Pixi environment installs it from the `tree-d` channel. Settings
+  live in `lantern.config.mjs`; pages use YAML front matter. Example test files under `docs/examples/` must pass,
   since `pixi run docs-build` runs them.
 - Build the site with `pixi run docs-build`, check it with
   `pixi run docs-verify`, and preview it with `pixi run docs-serve`.

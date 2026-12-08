@@ -11,14 +11,16 @@ build = "make build"
 test = "make test"
 format = "make format"
 
+[feature.docs]
+channels = ["https://prefix.dev/tree-d"]
+
 [feature.docs.dependencies]
-nodejs = ">=22.12,<27"
+lantern-docs = ">=0.2,<0.3"
 
 [feature.docs.tasks]
-docs-install = "npm ci --no-audit --no-fund"
-docs-build = { cmd = "npx --no-install lantern-docs build", depends-on = ["docs-install"] }
-docs-verify = { cmd = "npx --no-install lantern-docs verify", depends-on = ["docs-install"] }
-docs-serve = { cmd = "npx --no-install lantern-docs serve", depends-on = ["docs-install"] }
+docs-build = "lantern-docs build"
+docs-verify = "lantern-docs verify"
+docs-serve = "lantern-docs serve"
 
 [environments]
 docs = ["docs"]

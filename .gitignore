@@ -14,5 +14,4 @@ output/
 .vscode/
 
 # Documentation build (Lantern)
-node_modules/
 .lantern/
