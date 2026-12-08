@@ -48,7 +48,7 @@ run output:
 greeting works
 result: PASS
 
-Summary: total=1 passed=1 failed_compile=0 failed_run=0 elapsed=501.451ms skipped=0
+Summary: total=1 passed=1 failed_compile=0 failed_run=0 known_failures=0 elapsed=501.451ms skipped=0
 ```
 
 The command exits with status 0 only when every test passes.

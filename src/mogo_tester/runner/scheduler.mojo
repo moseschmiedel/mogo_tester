@@ -119,8 +119,10 @@ def _failed_before_compile(
     """Returns the result for a source that failed before `mojo build` ran.
 
     `compile.error` names the cause, and is also the check failure of a
-    compile-only or run-fail source.
+    compile-only or run-fail source. Setup failures bypass known-failure
+    markers.
     """
+    expectation.known_failure = ""
     var check_failure = String("")
     if expectation.compile_only() or expectation.run_fail():
         check_failure = compile.error
