@@ -1,0 +1,126 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  # Pages layout: main in dev/, each release in <tag>/, and versions.json
+  # plus a redirect at the root. Each release stores its built site as the
+  # docs-site.tar.gz release asset; every deploy reassembles the whole site
+  # from main and those assets.
+  DOCS_URL: https://moseschmiedel.github.io/mogo_tester/
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check docs
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: default docs
+      - name: Build and verify
+        run: pixi run docs-verify
+
+  release:
+    name: Build release docs
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check the release tag
+        run: |
+          if [[ ! "${RELEASE_TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-?(a|alpha|b|beta|rc)\.?[0-9]+)?$ ]]; then
+            echo "::error::Unsupported release tag: ${RELEASE_TAG}"
+            exit 1
+          fi
+      - uses: actions/checkout@v6
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: default docs
+      - name: Build and verify
+        env:
+          DOCS_BASE_URL: ${{ env.DOCS_URL }}${{ github.event.release.tag_name }}/
+        run: pixi run docs-verify
+      - name: Attach the site to the release
+        run: |
+          tar -czf docs-site.tar.gz -C .lantern/site .
+          gh release upload "${RELEASE_TAG}" docs-site.tar.gz --clobber --repo "${GITHUB_REPOSITORY}"
+      # Pages deploys only from main, so redeploy from there.
+      - name: Deploy from main
+        run: gh workflow run docs.yml --ref main --repo "${GITHUB_REPOSITORY}"
+
+  deploy:
+    name: Deploy docs
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'release' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: prefix-dev/setup-pixi@v0.11.3
+        with:
+          environments: default docs
+      - name: Build and verify
+        env:
+          DOCS_BASE_URL: ${{ env.DOCS_URL }}dev/
+        run: pixi run docs-verify
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          mv .lantern/site _site/dev
+          for tag in $(gh release list --repo "${GITHUB_REPOSITORY}" --limit 1000 --json tagName --jq '.[].tagName'); do
+            [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-?(a|alpha|b|beta|rc)\.?[0-9]+)?$ ]] || continue
+            gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -qx docs-site.tar.gz || continue
+            gh release download "${tag}" --repo "${GITHUB_REPOSITORY}" --pattern docs-site.tar.gz --dir "releases/${tag}"
+            mkdir "_site/${tag}"
+            tar -xzf "releases/${tag}/docs-site.tar.gz" -C "_site/${tag}"
+          done
+      - name: Write the version index and root redirect
+        run: |
+          git fetch --quiet --tags
+          git tag > tags.txt
+          pixi run -e docs node --input-type=module -e '
+            import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+            const { buildManifest, redirectPage } = await import(process.env.CONDA_PREFIX + "/lib/lantern-docs/lib/versions.mjs");
+            import config from "./lantern.config.mjs";
+            const built = readdirSync("_site");
+            const tags = readFileSync("tags.txt", "utf8").split("\n").filter(Boolean);
+            const manifest = buildManifest(built, tags, config.repository);
+            writeFileSync("_site/versions.json", JSON.stringify(manifest, null, 2) + "\n");
+            writeFileSync("_site/index.html", redirectPage(manifest.default, config.title));
+          '
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

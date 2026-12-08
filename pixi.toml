@@ -10,3 +10,17 @@ mojo = "==1.2.0"
 build = "make build"
 test = "make test"
 format = "make format"
+
+[feature.docs]
+channels = ["https://prefix.dev/tree-d"]
+
+[feature.docs.dependencies]
+lantern-docs = ">=0.2,<0.3"
+
+[feature.docs.tasks]
+docs-build = "lantern-docs build"
+docs-verify = "lantern-docs verify"
+docs-serve = "lantern-docs serve"
+
+[environments]
+docs = ["docs"]
