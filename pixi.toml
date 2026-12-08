@@ -16,8 +16,6 @@ nodejs = ">=22.12,<27"
 
 [feature.docs.tasks]
 docs-install = "npm ci --no-audit --no-fund"
-# Lantern's CLI; extra arguments pass through, e.g. `pixi run lantern publish-versions`.
-lantern = { cmd = "npx --no-install lantern-docs", depends-on = ["docs-install"] }
 docs-build = { cmd = "npx --no-install lantern-docs build", depends-on = ["docs-install"] }
 docs-verify = { cmd = "npx --no-install lantern-docs verify", depends-on = ["docs-install"] }
 docs-serve = { cmd = "npx --no-install lantern-docs serve", depends-on = ["docs-install"] }

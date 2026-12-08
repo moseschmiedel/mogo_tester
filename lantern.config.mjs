@@ -3,8 +3,8 @@ export default {
   title: 'Mogo Tester',
   description: 'Compile and run Mojo test files, doctests, and compile-only checks with one command.',
   repository: 'https://github.com/moseschmiedel/mogo_tester',
-  // GitHub Pages root. The workflow builds main into dev/, releases into
-  // v<version>/, and PRs into pr-preview/pr-<number>/ via DOCS_BASE_URL.
+  // GitHub Pages root. The workflow builds main into dev/ and releases into
+  // v<version>/ via DOCS_BASE_URL.
   baseUrl: 'https://moseschmiedel.github.io/mogo_tester/',
   version: ({ read }) => read('recipe/recipe.yaml').match(/^\s+version: "([^"]+)"/m)[1],
   content: 'docs/src',
