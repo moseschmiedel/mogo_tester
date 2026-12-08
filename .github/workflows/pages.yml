@@ -1,0 +1,41 @@
+name: Pages
+
+# The Docs workflow writes dev/, release, and PR preview builds to the
+# gh-pages branch. This workflow deploys that branch with GitHub Actions
+# after each Docs run. It runs from the default branch, so the github-pages
+# environment's branch policy also admits runs that started from a PR or a
+# release tag.
+on:
+  workflow_run:
+    workflows: [Docs]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy gh-pages
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

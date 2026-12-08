@@ -14,6 +14,7 @@ permissions: {}
 env:
   # Pages layout: main in dev/, each release in <tag>/, previews in
   # pr-preview/pr-<number>/, and versions.json plus a redirect at the root.
+  # Jobs here write the gh-pages branch; pages.yml deploys it.
   PREVIEW_UMBRELLA: pr-preview
   DOCS_URL: https://moseschmiedel.github.io/mogo_tester/
 
