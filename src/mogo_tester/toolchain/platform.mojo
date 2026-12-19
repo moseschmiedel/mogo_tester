@@ -3,23 +3,20 @@
 from std.sys import CompilationTarget
 
 
-@fieldwise_init
-struct Platform(Equatable, ImplicitlyCopyable, Writable):
+enum Platform(Equatable, ImplicitlyCopyable, Writable):
     """An operating system and CPU architecture that Mojo targets.
 
     Platforms are written as the target triple Mojo uses to describe a build
     target, such as `aarch64-apple-macosx` or `x86_64-unknown-linux-gnu`.
     """
 
-    var _value: Int
-
-    comptime AARCH64_APPLE_MACOSX = Self(0)
+    case AARCH64_APPLE_MACOSX
     """macOS on Apple silicon."""
-    comptime X86_64_APPLE_MACOSX = Self(1)
+    case X86_64_APPLE_MACOSX
     """macOS on Intel."""
-    comptime X86_64_UNKNOWN_LINUX_GNU = Self(2)
+    case X86_64_UNKNOWN_LINUX_GNU
     """Linux on x86-64."""
-    comptime AARCH64_UNKNOWN_LINUX_GNU = Self(3)
+    case AARCH64_UNKNOWN_LINUX_GNU
     """Linux on AArch64."""
 
     @staticmethod
@@ -35,9 +32,6 @@ struct Platform(Equatable, ImplicitlyCopyable, Writable):
                 return Self.X86_64_UNKNOWN_LINUX_GNU
             else:
                 return Self.AARCH64_UNKNOWN_LINUX_GNU
-
-    def __eq__(self, other: Self) -> Bool:
-        return self._value == other._value
 
     def write_to(self, mut writer: Some[Writer]):
         match self:

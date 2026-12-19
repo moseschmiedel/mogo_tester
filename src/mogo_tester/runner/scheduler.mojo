@@ -176,7 +176,7 @@ def run_tests(
     skipped: List[Path],
     artifact_dir: Path,
     mut out: Output,
-    mut guard: InterruptGuard,
+    mut sigint: InterruptGuard,
 ) -> Tuple[RunSummary, Bool]:
     """Compiles and runs sources with up to `cfg.parallel` concurrent jobs.
 
@@ -204,7 +204,7 @@ def run_tests(
     var targets = TargetResolver()
 
     while True:
-        if not cancelled and guard.interrupted():
+        if not cancelled and sigint.interrupted():
             cancelled = True
             for c in range(len(children)):
                 children[c].kill()
@@ -246,9 +246,9 @@ def run_tests(
                 continue
             if len(markers.target_build_args) > 0:
                 var target = targets.resolve(
-                    _target_query_args(cfg, markers), guard
+                    _target_query_args(cfg, markers), sigint
                 )
-                if guard.interrupted():
+                if sigint.interrupted():
                     break
                 if not target.ok():
                     reporter.progress.update(source.label, STAGE_COMPILING)

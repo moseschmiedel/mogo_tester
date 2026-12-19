@@ -847,7 +847,7 @@ def test_main_conflict_is_reported() raises:
         '```mojo {doctest="r"}\nmain()\n```\n'
     )
     var tests = scan_doctests("README.md", text)
-    assert_true(tests[0].error.find("def main") >= 0)
+    assert_true("def main" in tests[0].error)
     assert_equal(tests[0].code, "")
 
 

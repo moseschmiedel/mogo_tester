@@ -21,7 +21,6 @@ from mogo_tester.posix.cffi import (
     cstr,
     load,
     store,
-    vp,
 )
 
 
@@ -129,7 +128,7 @@ def test_posix_spawn_and_waitpid() raises:
         reaped = libc.waitpid(pid[0], addr(status), libc.WNOHANG)
         if reaped != 0:
             break
-        _ = libc.poll(vp(0), 0, 10)
+        _ = libc.poll(None, 0, 10)
     assert_equal(reaped, pid[0])
     assert_equal(status[0] & 0x7F, 0, "exited normally")
     assert_equal((status[0] >> 8) & 0xFF, 7)
@@ -142,7 +141,7 @@ def test_kill_terminates_process() raises:
     var pid = List[c_int](length=1, fill=0)
     assert_equal(
         libc.posix_spawn(
-            addr(pid), cstr(file), vp(0), vp(0), argv.ptr(), envp.ptr()
+            addr(pid), cstr(file), None, None, argv.ptr(), envp.ptr()
         ),
         0,
     )
@@ -157,7 +156,7 @@ def test_sigset_and_sigaction_query() raises:
     assert_equal(libc.sigemptyset(addr(set)), 0)
     assert_equal(libc.sigaddset(addr(set), libc.SIGINT), 0)
     var action = List[Int](length=libc.SIGACTION_SIZE // 8, fill=-1)
-    assert_equal(libc.sigaction(libc.SIGINT, vp(0), addr(action)), 0)
+    assert_equal(libc.sigaction(libc.SIGINT, None, addr(action)), 0)
     assert_not_equal(action[0], -1, "the handler field was filled in")
 
 

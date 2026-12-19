@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `mogo-tester` is built with Mojo 1.3 and its conda packages depend on
+  `mojo` and `mojo-compiler` `>=1.3.0,<1.4`, so it can share an environment
+  with a Mojo 1.3 project. It still compiles tests with whichever `mojo` is
+  first on `PATH`; projects on Mojo 1.2 keep using 3.5.x or a separate
+  environment.
+- Diagnostics on stderr use the lower-case level names of the Mojo 1.3
+  standard library logger, for example `info::: running mojo tests ...`,
+  `warning::: ...`, and `error::: application failed: ...`, instead of
+  `INFO:::`, `WARNING:::`, and `ERROR:::`.
+
 ## [3.5.0] - 2026-12-08
 
 ### Added

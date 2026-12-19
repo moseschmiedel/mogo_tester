@@ -16,7 +16,7 @@ command that builds and runs each file independently.
 - Mojo on `PATH`
 - `clang` on `PATH` when using `--asan`
 
-`mogo-tester` is written in Mojo 1.2. Mojo binaries link the Mojo runtime
+`mogo-tester` is written in Mojo 1.3. Mojo binaries link the Mojo runtime
 library dynamically, so the tool is distributed as a conda package that
 depends on `mojo-compiler`, not as a standalone binary.
 
@@ -32,8 +32,9 @@ pixi global install \
   mogo-tester
 ```
 
-The package requires Mojo 1.2 for its own runtime, but it compiles tests with
-whichever `mojo` is first on `PATH`. To test a project on another Mojo version,
+The package requires Mojo 1.3 for its own runtime, but it compiles tests with
+whichever `mojo` is first on `PATH`. A Mojo 1.3 project can install it in the
+same environment as its compiler. To test a project on another Mojo version,
 install `mogo-tester` in a separate Pixi environment:
 
 ```toml
@@ -507,7 +508,7 @@ that contains the file. A directory operand without any discovered files is
 reported with a warning such as:
 
 ```text
-WARNING::: no .mojo files found in docs/test (use --recursive to search subdirectories)
+warning::: no .mojo files found in docs/test (use --recursive to search subdirectories)
 ```
 
 ### Excluding Files
@@ -526,7 +527,7 @@ zero or more directories. If a pattern matches no file, `mogo-tester` logs a
 warning, which helps spot stale skip lists:
 
 ```text
-WARNING::: --exclude pattern gone_test.mojo matched no test files
+warning::: --exclude pattern gone_test.mojo matched no test files
 ```
 
 ### Mojo Build Arguments

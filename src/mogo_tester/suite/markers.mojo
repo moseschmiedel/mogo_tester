@@ -193,8 +193,7 @@ def _apply_target_build_args(line: String, mut markers: SourceMarkers):
     The pattern ends at the first `]:`.
     """
     var rest = String(line[byte = TARGET_BUILD_ARGS_MARKER.byte_length() :])
-    var end = rest.find("]:")
-    if end < 0:
+    guard case .some(end) = rest.find("]:") else:
         markers.build_args_error = String(
             "malformed marker, expected # MOJO_BUILD_ARGS[PATTERN]: FLAGS: ",
             line,

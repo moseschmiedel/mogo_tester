@@ -16,7 +16,7 @@ def precompile_modules(
     cfg: Config,
     artifact_dir: Path,
     mut out: Output,
-    mut guard: InterruptGuard,
+    mut sigint: InterruptGuard,
 ) raises:
     """Runs `mojo precompile` for each requested package before tests are
     built. The .mojoc file name must match the package name because Mojo
@@ -43,7 +43,7 @@ def precompile_modules(
             String(precompiled_package_path_for(artifact_dir, path)),
             String(path),
         ]
-        var outcome = run_command(command, CommandOptions.tty(), guard)
+        var outcome = run_command(command, CommandOptions.tty(), sigint)
         ref result = outcome[0]
         print_precompile_block(out, path, command, result, colors)
         if outcome[1]:

@@ -34,13 +34,13 @@ requirements:
   host:
     # The compiler runs from the host prefix so the binary's rpath points at
     # the Mojo runtime (libKGENCompilerRTShared) that run requirements provide.
-    - mojo-compiler ==1.2.0
+    - mojo-compiler ==1.3.0
     # libKGENCompilerRTShared needs libstdc++ at link time on Linux.
     - if: linux
       then: libstdcxx
   run:
-    - mojo >=1.2.0,<1.3
-    - mojo-compiler >=1.2.0,<1.3
+    - mojo >=1.3.0,<1.4
+    - mojo-compiler >=1.3.0,<1.4
 
 tests:
   - script:
