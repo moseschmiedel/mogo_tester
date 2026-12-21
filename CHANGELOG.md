@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-21
+
 ### Changed
 
 - `mogo-tester` is built with Mojo 1.3 and its conda packages depend on
