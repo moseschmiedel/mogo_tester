@@ -3,7 +3,7 @@
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from mogo_tester.posix import libc
-from mogo_tester.posix.cffi import addr, vp
+from mogo_tester.posix.cffi import addr
 from mogo_tester.posix.env import Environment
 from mogo_tester.posix.spawn import kill_group
 from mogo_tester.process.child import Child, normalize_pty_output
@@ -97,7 +97,7 @@ def test_try_reap_reports_exit() raises:
         if child.try_reap():
             reaped = True
             break
-        _ = libc.poll(vp(0), 0, 10)
+        _ = libc.poll(None, 0, 10)
     assert_true(reaped)
 
 

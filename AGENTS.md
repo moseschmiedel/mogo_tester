@@ -4,7 +4,7 @@ Guidance for agents working in this repository.
 
 ## Project
 
-`mogo-tester` is a Mojo 1.2 CLI that discovers `.mojo` files in directories,
+`mogo-tester` is a Mojo 1.3 CLI that discovers `.mojo` files in directories,
 compiles each with `mojo build`, runs the produced binary, and
 reports per-file results plus an aggregate summary. The CLI entry point is
 `src/main.mojo`; runtime behavior lives in the `src/mogo_tester` package. The

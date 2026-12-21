@@ -59,14 +59,13 @@ struct Environment(Copyable, Movable, Sized):
     def set_entry(mut self, entry: String):
         """Sets a variable from `KEY=VALUE` text. An entry without `=`
         sets KEY to the empty string."""
-        var index = entry.find("=")
-        if index < 0:
-            self.set(entry, "")
-        else:
+        if case .some(index) = entry.find("="):
             self.set(
                 String(entry[byte=0:index]),
                 String(entry[byte = index + 1 : entry.byte_length()]),
             )
+        else:
+            self.set(entry, "")
 
     def unset(mut self, key: String):
         """Removes key if it is set."""

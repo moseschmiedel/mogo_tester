@@ -67,7 +67,7 @@ struct TargetResolver(Movable):
         self.targets = List[EffectiveTarget]()
 
     def resolve(
-        mut self, args: List[String], mut guard: InterruptGuard
+        mut self, args: List[String], mut sigint: InterruptGuard
     ) -> EffectiveTarget:
         """Returns the effective target for args, querying it on first use.
 
@@ -77,7 +77,7 @@ struct TargetResolver(Movable):
             if self.keys[i] == args:
                 return self.targets[i].copy()
         var command = effective_target_command(args)
-        var outcome = run_command(command, CommandOptions.plain(), guard)
+        var outcome = run_command(command, CommandOptions.plain(), sigint)
         var result = outcome[0].copy()
         var triple = String("")
         if result.succeeded():

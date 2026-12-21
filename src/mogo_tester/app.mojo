@@ -19,7 +19,7 @@ from .suite.exclude import apply_excludes
 from .toolchain.asan import locate_asan_runtime
 
 
-comptime AppLogger = Logger[Level.INFO]
+comptime AppLogger = Logger[Level.info]
 """Logger for diagnostics on stderr; report output goes to stdout."""
 
 
@@ -63,7 +63,7 @@ def run(args: List[String], version: String, mut out: Output) raises:
     if cfg.asan:
         cfg.asan_runtime = locate_asan_runtime()
 
-    var guard = InterruptGuard()
+    var sigint = InterruptGuard()
 
     var paths = List[Path]()
     if len(cfg.test_paths) > 0:
@@ -97,7 +97,7 @@ def run(args: List[String], version: String, mut out: Output) raises:
                 for doctest_path in cfg.doctest_paths:
                     operands.append(String(doctest_path))
                 raise Error("no doctests found in ", ", ".join(operands))
-        _run_in(cfg, sources, exclusion.skipped, artifact_dir, out, guard)
+        _run_in(cfg, sources, exclusion.skipped, artifact_dir, out, sigint)
     finally:
         if not cfg.keep_artifacts:
             try:
@@ -148,13 +148,13 @@ def _run_in(
     skipped: List[Path],
     artifact_dir: Path,
     mut out: Output,
-    mut guard: InterruptGuard,
+    mut sigint: InterruptGuard,
 ) raises:
     if len(cfg.precompile_paths) > 0:
-        precompile_modules(cfg, artifact_dir, out, guard)
+        precompile_modules(cfg, artifact_dir, out, sigint)
         cfg.precompile_import_dir = artifact_dir
 
-    if guard.interrupted():
+    if sigint.interrupted():
         raise Error("interrupted")
 
     var operands = List[String]()
@@ -172,7 +172,7 @@ def _run_in(
         String("parallel=", cfg.parallel),
     )
 
-    var outcome = run_tests(cfg, sources, skipped, artifact_dir, out, guard)
+    var outcome = run_tests(cfg, sources, skipped, artifact_dir, out, sigint)
     var summary = outcome[0].copy()
 
     if cfg.keep_artifacts:

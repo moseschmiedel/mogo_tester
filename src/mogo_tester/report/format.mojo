@@ -55,10 +55,12 @@ def _frac(value: Int, precision: Int) -> Tuple[String, Int]:
         var digit = v % 10
         printing = printing or digit != 0
         if printing:
-            digits = String(digit) + digits
+            var prefixed = String(digit) + digits
+            digits = prefixed^
         v //= 10
     if printing:
-        digits = "." + digits
+        var dotted = "." + digits
+        digits = dotted^
     return (digits^, v)
 
 
@@ -89,8 +91,10 @@ def format_duration(ns: Int) -> String:
     var text = String(seconds % 60, parts[0], "s")
     var minutes = seconds // 60
     if minutes > 0:
-        text = String(minutes % 60, "m") + text
+        var with_minutes = String(minutes % 60, "m") + text
+        text = with_minutes^
         var hours = minutes // 60
         if hours > 0:
-            text = String(hours, "h") + text
+            var with_hours = String(hours, "h") + text
+            text = with_hours^
     return sign + text
