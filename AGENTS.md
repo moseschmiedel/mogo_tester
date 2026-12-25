@@ -76,6 +76,8 @@ The GitHub Actions workflow `.github/workflows/ci-release.yml` runs when a
 `recipe/recipe-mojo-community.yaml`, uploads them to the `tree-d` prefix.dev
 channel, and then creates a GitHub Release without binaries. Mojo binaries
 link the Mojo runtime dynamically, so standalone archives are not published.
+Finally it dispatches `.github/workflows/docs.yml` on the tag, which attaches
+the built docs to the release as `docs-site.tar.gz` and redeploys the site.
 
 Keep the `mojo-compiler` pin in the recipes in sync with `pixi.toml`.
 

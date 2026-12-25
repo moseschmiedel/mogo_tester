@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  release:
-    types: [published]
+  # The release workflow dispatches this on the new tag. A `release` trigger
+  # would not fire, because GITHUB_TOKEN creates the release.
   workflow_dispatch:
 
 permissions: {}
@@ -38,14 +38,14 @@ jobs:
 
   release:
     name: Build release docs
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ github.event.release.tag_name }}
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - name: Check the release tag
         run: |
@@ -59,7 +59,7 @@ jobs:
           environments: default docs
       - name: Build and verify
         env:
-          DOCS_BASE_URL: ${{ env.DOCS_URL }}${{ github.event.release.tag_name }}/
+          DOCS_BASE_URL: ${{ env.DOCS_URL }}${{ github.ref_name }}/
         run: pixi run docs-verify
       - name: Attach the site to the release
         run: |
@@ -71,7 +71,7 @@ jobs:
 
   deploy:
     name: Deploy docs
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'release' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -100,7 +100,8 @@ jobs:
           mv .lantern/site _site/dev
           for tag in $(gh release list --repo "${GITHUB_REPOSITORY}" --limit 1000 --json tagName --jq '.[].tagName'); do
             [[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-?(a|alpha|b|beta|rc)\.?[0-9]+)?$ ]] || continue
-            gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -qx docs-site.tar.gz || continue
+            assets="$(gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+            grep -qx docs-site.tar.gz <<< "${assets}" || continue
             gh release download "${tag}" --repo "${GITHUB_REPOSITORY}" --pattern docs-site.tar.gz --dir "releases/${tag}"
             mkdir "_site/${tag}"
             tar -xzf "releases/${tag}/docs-site.tar.gz" -C "_site/${tag}"

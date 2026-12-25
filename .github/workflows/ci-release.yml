@@ -154,6 +154,7 @@ jobs:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     permissions:
       contents: write
+      actions: write
     steps:
       - name: Create GitHub release
         env:
@@ -165,3 +166,9 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
             --notes "Release ${GITHUB_REF_NAME}. Install with: pixi global install --channel https://prefix.dev/tree-d --channel https://conda.modular.com/max --channel conda-forge mogo-tester"
+
+      - name: Build and publish the release docs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run docs.yml --ref "${GITHUB_REF_NAME}"
