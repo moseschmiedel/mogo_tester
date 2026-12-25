@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
 - A documentation site covering installation, running tests, test kinds,
   and a reference for options, markers, and output. Its example test files
   under `docs/examples/` run on every docs build (`pixi run docs-build`).
+- Releases publish a `linux-aarch64` conda package again, built for the
+  generic AArch64 CPU.
 
 ### Changed
 

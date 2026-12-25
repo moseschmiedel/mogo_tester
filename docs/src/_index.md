@@ -23,11 +23,12 @@ The package is available for:
 
 - macOS on Apple silicon
 - Linux on x86-64 with AVX2
+- Linux on AArch64, in releases after 3.6.0
 
-Current releases have no package for Linux on AArch64, where this command
-installs the outdated version 2.3.1. On that platform, clone the
-[repository](https://github.com/moseschmiedel/mogo_tester) and run `make build`
-instead. The binary is written to `bin/mogo-tester`.
+Releases 3.0.0 to 3.6.0 have no package for Linux on AArch64, where this command
+installs the outdated version 2.3.1. To use one of them on that platform, clone
+the [repository](https://github.com/moseschmiedel/mogo_tester) and run
+`make build` instead. The binary is written to `bin/mogo-tester`.
 
 Mogo Tester compiles tests with the first `mojo` on `PATH`. On Linux,
 `mojo build` also needs `cc`.
