@@ -17,8 +17,9 @@ pixi global install \
   mogo-tester
 ```
 
-Mogo Tester runs on macOS on Apple silicon and on Linux (x86-64 with AVX2, or
-AArch64). It compiles tests with the first `mojo` on `PATH`.
+The package is available for macOS on Apple silicon and for Linux on x86-64 with
+AVX2. On Linux on AArch64, build from source with `make build`. Mogo Tester
+compiles tests with the first `mojo` on `PATH`.
 
 ## Usage
 
