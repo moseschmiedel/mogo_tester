@@ -43,7 +43,14 @@ on `PATH`; set `MOGO_TESTER_BIN` to test a different binary.
 
 ## Documentation
 
-- Keep user-facing CLI behavior in `README.md`.
+- Document user-facing CLI behavior in the site pages under `docs/src/`.
+  `README.md` keeps only an overview, installation, and a link to the site.
+- [Lantern](https://github.com/moseschmiedel/lantern) builds the site; the
+  `docs` Pixi environment installs it from the `tree-d` channel. Settings
+  live in `lantern.config.mjs`; pages use YAML front matter. Example test files under `docs/examples/` must pass,
+  since `pixi run docs-build` runs them.
+- Build the site with `pixi run docs-build`, check it with
+  `pixi run docs-verify`, and preview it with `pixi run docs-serve`.
 - Record notable changes in `CHANGELOG.md` under `## [Unreleased]` until a
   release is prepared.
 - Mojo docstrings follow the Mojo docstring style: one-line summary, then
@@ -69,6 +76,8 @@ The GitHub Actions workflow `.github/workflows/ci-release.yml` runs when a
 `recipe/recipe-mojo-community.yaml`, uploads them to the `tree-d` prefix.dev
 channel, and then creates a GitHub Release without binaries. Mojo binaries
 link the Mojo runtime dynamically, so standalone archives are not published.
+Finally it dispatches `.github/workflows/docs.yml` on the tag, which attaches
+the built docs to the release as `docs-site.tar.gz` and redeploys the site.
 
 Keep the `mojo-compiler` pin in the recipes in sync with `pixi.toml`.
 

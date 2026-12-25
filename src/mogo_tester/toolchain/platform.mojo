@@ -11,9 +11,9 @@ enum Platform(Equatable, ImplicitlyCopyable, Writable):
     """
 
     case AARCH64_APPLE_MACOSX
-    """macOS on Apple silicon."""
+    """Apple silicon macOS."""
     case X86_64_APPLE_MACOSX
-    """macOS on Intel."""
+    """Intel macOS."""
     case X86_64_UNKNOWN_LINUX_GNU
     """Linux on x86-64."""
     case AARCH64_UNKNOWN_LINUX_GNU
