@@ -86,14 +86,13 @@ def option_name(arg: String) -> Tuple[String, Bool]:
     """Returns the option name without leading dashes and whether the token
     used `--name=value` syntax."""
     var name = String(arg.lstrip("-"))
-    var index = name.find("=")
-    if index >= 0:
+    if case .some(index) = name.find("="):
         return (String(name[byte=0:index]), True)
     return (name^, False)
 
 
 def _inline_value(arg: String) -> String:
-    var index = arg.find("=")
+    var index = arg.find("=").or_else(-1)
     return String(arg[byte = index + 1 : arg.byte_length()])
 
 

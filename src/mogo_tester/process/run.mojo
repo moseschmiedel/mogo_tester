@@ -74,7 +74,7 @@ def run_command(argv: List[String], options: CommandOptions) -> ProcessResult:
 
 
 def run_command(
-    argv: List[String], options: CommandOptions, mut guard: InterruptGuard
+    argv: List[String], options: CommandOptions, mut sigint: InterruptGuard
 ) -> Tuple[ProcessResult, Bool]:
     """Runs argv to completion, killing it if SIGINT arrives.
 
@@ -84,7 +84,7 @@ def run_command(
     children.append(Child(argv, options))
     var interrupted = False
     while poll_children(children, 100):
-        if not interrupted and guard.interrupted():
+        if not interrupted and sigint.interrupted():
             interrupted = True
             children[0].kill()
     return (children[0].result(), interrupted)

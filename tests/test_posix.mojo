@@ -125,13 +125,13 @@ def test_signal_name() raises:
 
 
 def test_interrupt_guard_observes_sigint_once() raises:
-    var guard = InterruptGuard()
-    assert_false(guard.interrupted())
+    var sigint = InterruptGuard()
+    assert_false(sigint.interrupted())
     assert_equal(libc.kill(libc.getpid(), libc.SIGINT), 0)
-    assert_true(guard.interrupted())
+    assert_true(sigint.interrupted())
     # Later SIGINTs are ignored instead of terminating the process.
     assert_equal(libc.kill(libc.getpid(), libc.SIGINT), 0)
-    assert_true(guard.interrupted())
+    assert_true(sigint.interrupted())
 
 
 def test_signal_names_and_numbers() raises:

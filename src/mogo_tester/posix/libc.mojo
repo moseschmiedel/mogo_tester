@@ -319,7 +319,7 @@ def environ() -> Int:
         # `dlsym(RTLD_DEFAULT, "environ")`; RTLD_DEFAULT is NULL on glibc.
         var symbol = String("environ")
         var holder = external_call["dlsym", Int](
-            vp(0), vp(Int(symbol.as_c_string_span().ptr()))
+            Optional[VoidPtr](), vp(Int(symbol.as_c_string_span().ptr()))
         )
         _ = symbol^  # Keep the C string alive across the call.
         if holder == 0:
@@ -333,12 +333,13 @@ def environ() -> Int:
 
 
 @inline(.always)
-def poll(fds: VoidPtr, nfds: Int, timeout_ms: c_int) -> c_int:
+def poll(fds: Optional[VoidPtr], nfds: Int, timeout_ms: c_int) -> c_int:
     """Waits for descriptor events and fills each entry's revents field.
 
     Args:
         fds: Writable array of nfds C pollfd structs (POLLFD_SIZE bytes each),
-            with fd and events initialized; may be NULL when nfds is 0.
+            with fd and events initialized; may be None (NULL) when nfds
+            is 0.
             Negative fd entries are ignored.
         nfds: Nonnegative number of entries in fds.
         timeout_ms: Maximum wait in milliseconds; 0 checks immediately and
@@ -403,17 +404,20 @@ def signal(sig: c_int, handler: SignalHandler) -> Int:
 
 
 @inline(.always)
-def sigaction(sig: c_int, act: VoidPtr, oldact: VoidPtr) -> c_int:
+def sigaction(
+    sig: c_int, act: Optional[VoidPtr], oldact: Optional[VoidPtr]
+) -> c_int:
     """Queries or changes a process-wide signal disposition.
 
     Args:
         sig: Signal number; changing SIGKILL or SIGSTOP is not allowed.
-        act: Pointer to an initialized C sigaction struct, or NULL to leave
-            the disposition unchanged. Installed handlers must remain valid
-            and use only async-signal-safe operations.
+        act: Pointer to an initialized C sigaction struct, or None (NULL)
+            to leave the disposition unchanged. Installed handlers must
+            remain valid and use only async-signal-safe operations.
         oldact: Writable sigaction storage for the previous disposition, or
-            NULL to discard it. Each non-NULL buffer needs SIGACTION_SIZE
-            bytes with C struct alignment and the platform's field layout.
+            None (NULL) to discard it. Each non-NULL buffer needs
+            SIGACTION_SIZE bytes with C struct alignment and the platform's
+            field layout.
 
     Returns:
         0 on success, or -1 with errno set. The structs are copied during
@@ -497,8 +501,8 @@ def setrlimit(resource: c_int, rlp: VoidPtr) -> c_int:
 def posix_spawn(
     pid: VoidPtr,
     path: VoidPtr,
-    file_actions: VoidPtr,
-    attrp: VoidPtr,
+    file_actions: Optional[VoidPtr],
+    attrp: Optional[VoidPtr],
     argv: VoidPtr,
     envp: VoidPtr,
 ) -> c_int:
@@ -507,10 +511,11 @@ def posix_spawn(
     Args:
         pid: Writable storage for one c_int child PID, valid on success.
         path: Readable NUL-terminated executable path; PATH is not searched.
-        file_actions: Initialized posix_spawn_file_actions_t, or NULL for
-            default descriptor handling. Keep it alive through the call.
-        attrp: Initialized posix_spawnattr_t, or NULL for default attributes.
-            Keep it alive through the call.
+        file_actions: Initialized posix_spawn_file_actions_t, or None
+            (NULL) for default descriptor handling. Keep it alive through
+            the call.
+        attrp: Initialized posix_spawnattr_t, or None (NULL) for default
+            attributes. Keep it alive through the call.
         argv: Readable NULL-terminated array of NUL-terminated argument strings;
             argv[0] should name the executable. Keep array and strings alive.
         envp: Readable NULL-terminated array of NUL-terminated NAME=value

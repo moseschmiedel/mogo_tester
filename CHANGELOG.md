@@ -9,6 +9,30 @@ All notable changes to this project will be documented in this file.
 - A documentation site covering installation, running tests, test kinds,
   and a reference for options, markers, and output. Its example test files
   under `docs/examples/` run on every docs build (`pixi run docs-build`).
+
+### Changed
+
+- `README.md` is reduced to an overview and installation and links to the
+  documentation site for usage details.
+
+## [3.6.0] - 2026-12-21
+
+### Changed
+
+- `mogo-tester` is built with Mojo 1.3 and its conda packages depend on
+  `mojo` and `mojo-compiler` `>=1.3.0,<1.4`, so it can share an environment
+  with a Mojo 1.3 project. It still compiles tests with whichever `mojo` is
+  first on `PATH`; projects on Mojo 1.2 keep using 3.5.x or a separate
+  environment.
+- Diagnostics on stderr use the lower-case level names of the Mojo 1.3
+  standard library logger, for example `info::: running mojo tests ...`,
+  `warning::: ...`, and `error::: application failed: ...`, instead of
+  `INFO:::`, `WARNING:::`, and `ERROR:::`.
+
+## [3.5.0] - 2026-12-08
+
+### Added
+
 - `# KNOWN-FAILURE: REASON` comment-header markers keep a test that documents
   unsupported behavior in the run without failing it. A marked test that
   fails prints `result: KNOWN-FAILURE` with the reason and counts
@@ -23,8 +47,6 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- `README.md` is reduced to an overview and installation and links to the
-  documentation site for usage details.
 - The summary line adds `known_failures=` after `failed_run=`.
 
 ## [3.4.0] - 2026-12-03

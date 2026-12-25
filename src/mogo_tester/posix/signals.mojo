@@ -10,7 +10,7 @@ from .cffi import vp
 def _sigint_disposition() -> Int:
     """Returns the handler address currently installed for SIGINT."""
     var action = List[Int](length=libc.SIGACTION_SIZE // 8, fill=0)
-    if libc.sigaction(libc.SIGINT, vp(0), vp(Int(action.unsafe_ptr()))) != 0:
+    if libc.sigaction(libc.SIGINT, None, vp(Int(action.unsafe_ptr()))) != 0:
         return 0
     # Both the glibc and Darwin `struct sigaction` start with the handler.
     return action[0]
@@ -22,7 +22,7 @@ def _on_sigint(sig: c_int) abi("C"):
     lives on the stack, so this does not allocate."""
     var action = Array[Int, libc.SIGACTION_SIZE // 8](fill=0)
     action[0] = libc.SIG_IGN
-    _ = libc.sigaction(libc.SIGINT, vp(Int(action.unsafe_ptr())), vp(0))
+    _ = libc.sigaction(libc.SIGINT, vp(Int(action.unsafe_ptr())), None)
 
 
 struct InterruptGuard(Movable):

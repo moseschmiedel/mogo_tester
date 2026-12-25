@@ -8,15 +8,21 @@ C call returns (for example `_ = value^`) whenever the pointer is not
 derived from a value that is still used later.
 """
 
+from std.memory import MutOpaquePointer
+
 comptime VoidPtr = MutOpaquePointer[MutAnyOrigin]
 """An untyped C pointer (`void *`)."""
 
-comptime BytePtr = ImmPointer[UInt8, ImmutAnyOrigin]
+comptime BytePtr = ImmPointer[UInt8, ImmAnyOrigin]
 
 
 @inline(.always)
 def vp(address: Int) -> VoidPtr:
-    """Returns an opaque pointer for an integer address."""
+    """Returns an opaque pointer for a nonzero integer address.
+
+    Mojo aborts on a zero address; pass `None` as an `Optional[VoidPtr]`
+    for a C NULL pointer.
+    """
     return VoidPtr(unsafe_from_address=address)
 
 
@@ -39,7 +45,7 @@ def c_string_at(address: Int) -> String:
 
 def load[T: TrivialRegisterPassable](address: Int) -> T:
     """Reads a T from address."""
-    return Pointer[T, ImmutAnyOrigin](unsafe_from_address=address)[]
+    return Pointer[T, ImmAnyOrigin](unsafe_from_address=address)[]
 
 
 def store[T: TrivialRegisterPassable](address: Int, value: T):

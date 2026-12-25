@@ -235,9 +235,9 @@ def test_darwin_and_linux_variants_resolve_on_host() raises:
     markers.target_build_args.append(
         TargetBuildArgs("*-linux-*", ["-D", "OS=linux"], 0)
     )
-    var guard = InterruptGuard()
+    var sigint = InterruptGuard()
     var resolver = TargetResolver()
-    var host = resolver.resolve(List[String](), guard)
+    var host = resolver.resolve(List[String](), sigint)
     assert_true(host.ok(), host.result.error + host.result.stderr)
     var expected = "OS=linux"
     var platform = Platform.current()
@@ -248,14 +248,14 @@ def test_darwin_and_linux_variants_resolve_on_host() raises:
         expected = "OS=darwin"
     assert_equal(markers.build_args_for_target(host.triple), ["-D", expected])
     var linux = resolver.resolve(
-        ["--target-triple", "aarch64-unknown-linux-gnu"], guard
+        ["--target-triple", "aarch64-unknown-linux-gnu"], sigint
     )
     assert_true(linux.ok(), linux.result.error + linux.result.stderr)
     assert_equal(linux.triple, "aarch64-unknown-linux-gnu")
     assert_equal(
         markers.build_args_for_target(linux.triple), ["-D", "OS=linux"]
     )
-    var bogus = resolver.resolve(["--target-triple", "bogus"], guard)
+    var bogus = resolver.resolve(["--target-triple", "bogus"], sigint)
     assert_false(bogus.ok())
     assert_true(
         "could not determine the effective target triple" in bogus.result.error

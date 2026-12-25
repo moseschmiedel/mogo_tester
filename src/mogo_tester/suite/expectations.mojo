@@ -371,10 +371,9 @@ def _error_and_note_messages(output: String, out messages: List[String]):
             if line.startswith(marker):
                 at = 0
             else:
-                at = line.find(String(": ", marker))
-                if at < 0:
+                guard case .some(offset) = line.find(String(": ", marker)) else:
                     continue
-                at += 2
+                at = offset + 2
             if start < 0 or at < start:
                 start = at
                 end = at + marker.byte_length()

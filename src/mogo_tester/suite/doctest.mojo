@@ -297,10 +297,10 @@ def _docstring_toggles(line: String, mut delimiter: String) -> Int:
     while True:
         var at: Int
         if delimiter != "":
-            at = line.find(delimiter, pos)
+            at = line.find(delimiter, pos).or_else(-1)
         else:
-            var double = line.find('"""', pos)
-            var single = line.find("'''", pos)
+            var double = line.find('"""', pos).or_else(-1)
+            var single = line.find("'''", pos).or_else(-1)
             if double < 0 or (single >= 0 and single < double):
                 at = single
                 delimiter = "'''"
@@ -391,8 +391,7 @@ def remap_locations(
     var size = output.byte_length()
     var pos = 0
     while True:
-        var at = output.find(prefix, pos)
-        if at < 0:
+        guard case .some(at) = output.find(prefix, pos) else:
             result += String(output[byte=pos:])
             break
         result += String(output[byte=pos:at])

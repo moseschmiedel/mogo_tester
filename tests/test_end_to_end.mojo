@@ -138,11 +138,11 @@ def test_reports_pass_compile_failure_and_run_failure() raises:
     assert_false("\x1b[" in r.stdout)
     assert_true("PROGRESS [3/3]\n" in r.stdout)
     assert_true(
-        "ERROR::: application failed: test run failed: 1 compile failure(s),"
+        "error::: application failed: test run failed: 1 compile failure(s),"
         " 1 run failure(s)"
         in r.stderr
     )
-    assert_true("INFO::: running mojo tests paths=[" in r.stderr)
+    assert_true("info::: running mojo tests paths=[" in r.stderr)
     assert_equal(len(box.artifact_dirs()), 0)
 
 
@@ -803,7 +803,7 @@ def test_recursive_discovery_and_empty_dir_warning() raises:
     assert_true("Summary: total=1 " in plain.stdout)
     assert_true(
         String(
-            "WARNING::: no .mojo files found in ",
+            "warning::: no .mojo files found in ",
             box.root,
             "/t (use --recursive to search subdirectories)",
         )
@@ -844,7 +844,7 @@ def test_exclude_skips_files_and_warns_on_unmatched() raises:
     assert_true(" skipped=2\n" in r.stdout)
     assert_false("broken" in box.log())
     assert_true(
-        "WARNING::: --exclude pattern gone.mojo matched no test files"
+        "warning::: --exclude pattern gone.mojo matched no test files"
         in r.stderr
     )
 
@@ -880,7 +880,7 @@ def test_interrupt_kills_tests_and_cleans_up() raises:
         assert_true(polls < 100, "mogo-tester did not stop after SIGINT")
     var r = children[0].result()
     assert_equal(r.exit_code, 1)
-    assert_true("ERROR::: application failed: interrupted" in r.stderr)
+    assert_true("error::: application failed: interrupted" in r.stderr)
     assert_true("run: FAIL exit=-1" in r.stdout)
     assert_true("signal: killed" in r.stdout)
     assert_equal(len(box.artifact_dirs()), 0)
@@ -906,7 +906,7 @@ def test_interrupt_during_precompile() raises:
         assert_true(polls < 100, "mogo-tester did not stop after SIGINT")
     var r = children[0].result()
     assert_equal(r.exit_code, 1)
-    assert_true("ERROR::: application failed: interrupted" in r.stderr)
+    assert_true("error::: application failed: interrupted" in r.stderr)
     assert_false("build" in box.log())
     assert_equal(len(box.artifact_dirs()), 0)
 

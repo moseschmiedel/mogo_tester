@@ -19,7 +19,8 @@ pixi global install \
 
 Mogo Tester runs on macOS on Apple silicon and on Linux (x86-64 with AVX2, or
 AArch64). It compiles tests with the first `mojo` on `PATH`; on Linux,
-`mojo build` also needs `cc`. Its own runtime needs Mojo 1.2, so a project on
+`mojo build` also needs `cc`. Its own runtime needs Mojo 1.3, so a Mojo 1.3
+project can install it in the same environment as its compiler. A project on
 another Mojo version installs it in a separate Pixi environment without the
 default feature and runs `.pixi/envs/<env>/bin/mogo-tester` from the project's
 environment.
