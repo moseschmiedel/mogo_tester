@@ -18,7 +18,7 @@ pixi global install \
 ```
 
 The package is available for macOS on Apple silicon and for Linux on x86-64 with
-AVX2. On Linux on AArch64, build from source with `make build`. Mogo Tester
+AVX2. Releases after 3.6.0 also have a package for Linux on AArch64. Mogo Tester
 compiles tests with the first `mojo` on `PATH`.
 
 ## Usage
@@ -63,7 +63,7 @@ git tag v3.0.0
 git push origin v3.0.0
 ```
 
-The workflow builds and uploads the conda packages for `linux-64` and
-`osx-arm64` to the `tree-d` prefix.dev channel. It then creates a GitHub
+The workflow builds and uploads the conda packages for `linux-64`,
+`linux-aarch64`, and `osx-arm64` to the `tree-d` prefix.dev channel. It then creates a GitHub
 Release without attached binaries. Finally, it builds the docs for the tag and
 redeploys the documentation site.
