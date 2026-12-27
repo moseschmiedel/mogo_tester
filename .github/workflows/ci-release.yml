@@ -111,14 +111,33 @@ jobs:
           disassembly="${check_dir}/disassembly.txt"
           objdump -d "${check_dir}/bin/mogo-tester" > "${disassembly}"
 
-          # SVE instructions name a scalable vector (z0.d) or predicate (p0/m).
-          read -r instruction_count sve_count < <(awk '
-            /^[ \t]*[0-9a-f]+:[ \t]+[0-9a-f]+ / {
-              instructions++
-              if (/[ \t,{]z[0-9]+\.[bhsdq]/ || /[ \t,]p[0-9]+(\/[mz]|\.[bhsd])/) sve++
-            }
-            END { print instructions + 0, sve + 0 }
-          ' "${disassembly}")
+          # Bits 28:25 of an A64 instruction are 0010 only for SVE. Matching the
+          # encoding also finds instructions without vector operands (cntb x0).
+          count_sve() {
+            awk '
+              /^[ \t]*[0-9a-f]+:[ \t]+[0-9a-f]+ / && !/\.(word|inst|short|byte)/ {
+                instructions++
+                if ($2 ~ /^[02468ace][45][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]$/) sve++
+              }
+              END { print instructions + 0, sve + 0 }
+            ' "$@"
+          }
+
+          # Four SVE instructions, then three that are not.
+          sample="$(printf '%s\n' \
+            '  0: 0420e3e0  cntb x0' \
+            '  4: 04bf5020  rdvl x0, #1' \
+            '  8: 04205020  addvl x0, x0, #1' \
+            '  c: 04e00000  add z0.d, z0.d, z0.d' \
+            ' 10: 4ee08400  add v0.2d, v0.2d, v0.2d' \
+            ' 14: 8b000000  add x0, x0, x0' \
+            ' 18: d65f03c0  ret' | count_sve)"
+          if [[ "${sample}" != "7 4" ]]; then
+            echo "SVE check miscounts its samples: ${sample}, expected 7 4"
+            exit 1
+          fi
+
+          read -r instruction_count sve_count < <(count_sve "${disassembly}")
 
           if [[ "${instruction_count}" -eq 0 ]]; then
             echo "No instructions found in the package binary"
