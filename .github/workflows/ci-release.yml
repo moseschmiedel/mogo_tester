@@ -202,8 +202,13 @@ jobs:
           found=0
           while IFS= read -r pkg; do
             found=1
-            echo "Uploading ${pkg}"
-            rattler-build upload prefix --channel tree-d "${pkg}"
+            # Trusted publishing: both channels accept this repository and
+            # workflow file name, so renaming this file breaks the uploads.
+            # Skipping existing files lets a partly failed job be re-run.
+            for channel in mojo-forge tree-d; do
+              echo "Uploading ${pkg} to ${channel}"
+              rattler-build upload prefix --channel "${channel}" --skip-existing "${pkg}"
+            done
           done < <(find "output/${TARGET_PLATFORM}" -maxdepth 1 -type f \( -name "mogo-tester-${version}-*.conda" -o -name "mogo-tester-${version}-*.tar.bz2" \))
 
           if [[ "${found}" -eq 0 ]]; then
@@ -229,7 +234,7 @@ jobs:
 
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
-            --notes "Release ${GITHUB_REF_NAME}. Install with: pixi global install --channel https://prefix.dev/tree-d --channel https://conda.modular.com/max --channel conda-forge mogo-tester"
+            --notes "Release ${GITHUB_REF_NAME}. Install with: pixi global install --channel https://conda.modular.com/max --channel conda-forge --channel https://prefix.dev/mojo-forge mogo-tester"
 
       - name: Build and publish the release docs
         env:

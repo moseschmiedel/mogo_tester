@@ -11,6 +11,10 @@ All notable changes to this project will be documented in this file.
   under `docs/examples/` run on every docs build (`pixi run docs-build`).
 - Releases publish a `linux-aarch64` conda package again, built for the
   generic AArch64 CPU.
+- Releases are published to the Mojo Forge channel
+  (`https://prefix.dev/mojo-forge`) as well as to `tree-d`. The documented
+  install command now uses Mojo Forge. An unpinned install from `tree-d` gets
+  version 2.3.1, because that channel is layered on `modular-community`.
 
 ### Changed
 

@@ -11,11 +11,16 @@ runs code blocks from Markdown and docstrings.
 
 ```sh
 pixi global install \
-  --channel https://prefix.dev/tree-d \
   --channel https://conda.modular.com/max \
   --channel conda-forge \
+  --channel https://prefix.dev/mojo-forge \
   mogo-tester
 ```
+
+[Mojo Forge](https://prefix.dev/channels/mojo-forge) has the releases after 3.6.0.
+To install 3.6.0 or an earlier release, use the channel
+`https://prefix.dev/tree-d` instead and pin the version, for example
+`mogo-tester==3.6.0`. Without the pin, Pixi installs the outdated version 2.3.1.
 
 The package is available for macOS on Apple silicon and for Linux on x86-64 with
 AVX2. Releases after 3.6.0 also have a package for Linux on AArch64. Mogo Tester
@@ -64,6 +69,6 @@ git push origin v3.0.0
 ```
 
 The workflow builds and uploads the conda packages for `linux-64`,
-`linux-aarch64`, and `osx-arm64` to the `tree-d` prefix.dev channel. It then creates a GitHub
-Release without attached binaries. Finally, it builds the docs for the tag and
+`linux-aarch64`, and `osx-arm64` to the `mojo-forge` and `tree-d` prefix.dev
+channels. It then creates a GitHub Release without attached binaries. Finally, it builds the docs for the tag and
 redeploys the documentation site.
