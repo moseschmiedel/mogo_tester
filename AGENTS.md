@@ -73,11 +73,16 @@ To prepare the next release:
 
 The GitHub Actions workflow `.github/workflows/ci-release.yml` runs when a
 `v*` tag is pushed. It builds the conda packages from
-`recipe/recipe-mojo-community.yaml`, uploads them to the `tree-d` prefix.dev
-channel, and then creates a GitHub Release without binaries. Mojo binaries
+`recipe/recipe-mojo-community.yaml`, uploads them to the `mojo-forge` and
+`tree-d` prefix.dev channels, and then creates a GitHub Release without binaries. Mojo binaries
 link the Mojo runtime dynamically, so standalone archives are not published.
 Finally it dispatches `.github/workflows/docs.yml` on the tag, which attaches
 the built docs to the release as `docs-site.tar.gz` and redeploys the site.
+
+Uploads use prefix.dev trusted publishing, which is tied to the file name
+`ci-release.yml`. The `mojo-forge` claim must be for the package name
+`mogo-tester`. Install commands list `mojo-forge` last, because its packages can
+share names with conda-forge packages (for example `sqlite`).
 
 Keep the `mojo-compiler` pin in the recipes in sync with `pixi.toml`.
 
