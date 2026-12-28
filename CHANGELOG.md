@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-28
+
 ### Added
 
 - A documentation site covering installation, running tests, test kinds,
